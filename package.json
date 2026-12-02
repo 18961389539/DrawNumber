@@ -1,0 +1,11 @@
+{
+  "name": "digital-painting-training-suite",
+  "private": true,
+  "scripts": {
+    "dev:server": "dotnet run --project server/DigitalPainting.Api.csproj --urls http://localhost:5088",
+    "dev:web": "npm --prefix web run dev",
+    "build:server": "dotnet build DigitalPainting.slnx",
+    "build:web": "npm --prefix web run build",
+    "test:server": "dotnet test server.tests/DigitalPainting.Tests.csproj"
+  }
+}

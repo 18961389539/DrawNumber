@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/server.tests/">
+    <Project Path="server.tests/DigitalPainting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path="server/DigitalPainting.Api.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,23 @@
+# .NET build & runtime artifacts
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Node / Vite
+node_modules/
+web/dist/
+server/wwwroot/
+
+# Local SQLite database & runtime generated storage
+server/Data/platform.db*
+server/Storage/packs/
+server/Storage/templates/
+server/Storage/avatars/
+server/Storage/attachments/
+server/Storage/works/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
