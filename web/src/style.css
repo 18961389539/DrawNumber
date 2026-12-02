@@ -85,6 +85,10 @@ body {
   flex-wrap: wrap;
 }
 
+.mobile-cards-only {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .page-container {
     padding: 12px 10px 76px;
@@ -94,6 +98,14 @@ body {
   }
   .el-dialog {
     max-width: 94vw !important;
+  }
+  .desktop-table-only {
+    display: none !important;
+  }
+  .mobile-cards-only {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 }
 

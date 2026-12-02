@@ -418,7 +418,7 @@ async function exportOpsExcel() {
             </div>
           </div>
 
-          <el-table :data="students" stripe>
+          <el-table :data="students" stripe class="desktop-table-only">
             <el-table-column label="头像" width="70">
               <template #default="{ row }">
                 <el-avatar :size="36" :src="row.avatarUrl || undefined">{{ row.displayName.slice(0, 1) }}</el-avatar>
@@ -428,7 +428,7 @@ async function exportOpsExcel() {
             <el-table-column prop="email" label="邮箱地址" min-width="200" />
             <el-table-column prop="departmentName" label="部门" width="140" />
             <el-table-column prop="studentPermission" label="学生权限" width="130" />
-            <el-table-column label="超管操作" width="260">
+            <el-table-column label="超管操作" width="260" fixed="right">
               <template #default="{ row }">
                 <label class="el-button el-button--small el-button--primary is-plain" style="cursor: pointer; margin-right: 8px">
                   {{ ui.label('[修改学生头像]') }}
@@ -438,6 +438,25 @@ async function exportOpsExcel() {
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards-only">
+            <div v-for="row in students" :key="row.id" class="subtle-box">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
+                <el-avatar :size="36" :src="row.avatarUrl || undefined">{{ row.displayName.slice(0, 1) }}</el-avatar>
+                <div>
+                  <div style="font-weight: 700; font-size: 14px">{{ row.displayName }} <el-tag size="small">{{ row.studentPermission }}</el-tag></div>
+                  <div style="font-size: 12px; color: var(--text-sub)">{{ row.email }} · {{ row.departmentName }}</div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px">
+                <label class="el-button el-button--small el-button--primary is-plain" style="cursor: pointer; flex: 1">
+                  {{ ui.label('[修改学生头像]') }}
+                  <input type="file" accept=".jpg,.jpeg,.gif,.png" style="display: none" @change="(e) => uploadStudentAvatar(row.id, e)" />
+                </label>
+                <el-button size="small" type="warning" plain style="flex: 1" @click="resetTarget = row; resetPwdVisible = true">{{ ui.label('[修改密码]') }}</el-button>
+              </div>
+            </div>
+          </div>
         </el-tab-pane>
 
         <!-- 4. 数据统计（运维查询） -->

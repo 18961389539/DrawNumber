@@ -139,7 +139,7 @@ async function postDiscussion() {
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="120">
+              <el-table-column label="操作" width="120" fixed="right">
                 <template #default="{ row }">
                   <el-button type="primary" size="small" @click="startTask(row.id)">进入学习</el-button>
                 </template>
@@ -187,7 +187,7 @@ async function postDiscussion() {
               <el-table-column label="大小" width="100">
                 <template #default="{ row }">{{ Math.max(1, Math.round(row.fileSizeBytes / 1024)) }} KB</template>
               </el-table-column>
-              <el-table-column label="操作" width="120">
+              <el-table-column label="操作" width="120" fixed="right">
                 <template #default="{ row }">
                   <el-button type="primary" size="small" plain @click="downloadFile(row.id)">下载资料</el-button>
                 </template>

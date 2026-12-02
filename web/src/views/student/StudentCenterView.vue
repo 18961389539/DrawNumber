@@ -278,7 +278,7 @@ const stuSummary = computed(() => ({
             </el-radio-group>
           </div>
 
-          <el-table :data="filteredExams" stripe>
+          <el-table :data="filteredExams" stripe class="desktop-table-only">
             <el-table-column prop="title" label="考试名称" min-width="220" />
             <el-table-column prop="courseName" label="所属课程" min-width="160" />
             <el-table-column prop="examCategory" label="考试类别" width="150" />
@@ -290,11 +290,11 @@ const stuSummary = computed(() => ({
             <el-table-column label="成绩反馈" width="120">
               <template #default="{ row }">
                 <span v-if="row.status === 'graded'" style="font-weight: 700; color: #16a34a">{{ row.totalScore }} 分</span>
-                <span v-else style="color: #94a3b8">—</span>
+                <span v-else style="color: var(--text-sub)">—</span>
               </template>
             </el-table-column>
             <el-table-column prop="teacherComment" label="教学成绩评估反馈" min-width="200" />
-            <el-table-column label="操作" width="120">
+            <el-table-column label="操作" width="120" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" :type="row.status === 'unsubmitted' ? 'primary' : 'info'" @click="openExam(row.examId)">
                   {{ row.status === 'unsubmitted' ? '立即答题' : '查看试卷' }}
@@ -302,6 +302,21 @@ const stuSummary = computed(() => ({
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards-only">
+            <div v-for="row in filteredExams" :key="row.examId" class="subtle-box">
+              <div class="flex-between" style="margin-bottom: 6px">
+                <el-tag size="small" :type="examStatusType(row.status)">{{ examStatusLabel(row.status) }}</el-tag>
+                <span v-if="row.status === 'graded'" style="font-weight: 700; color: #16a34a">{{ row.totalScore }} 分</span>
+              </div>
+              <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px">{{ row.title }}</div>
+              <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 6px">{{ row.courseName }} · {{ row.examCategory }}</div>
+              <div v-if="row.teacherComment" style="font-size: 12px; color: var(--surface-success-text); margin-bottom: 8px">反馈：{{ row.teacherComment }}</div>
+              <el-button size="small" style="width: 100%" :type="row.status === 'unsubmitted' ? 'primary' : 'info'" @click="openExam(row.examId)">
+                {{ row.status === 'unsubmitted' ? '立即答题' : '查看试卷' }}
+              </el-button>
+            </div>
+          </div>
         </el-tab-pane>
 
         <!-- 我的作业与作品反馈 -->
@@ -371,7 +386,7 @@ const stuSummary = computed(() => ({
               <template #default="{ row }">{{ row.score != null ? `${row.score} 分` : '待评' }}</template>
             </el-table-column>
             <el-table-column prop="teacherFeedback" label="教师反馈" min-width="200" />
-            <el-table-column label="对比" width="110">
+            <el-table-column label="对比" width="110" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" type="primary" plain @click="openCompare(row)">大图对比</el-button>
               </template>

@@ -487,7 +487,7 @@ async function saveAppt() {
       <el-tabs v-model="activeTab">
         <!-- 1. 课程管理：[在教课程列表] [创建课程] [发布课程] [预览课程] [课程文件] -->
         <el-tab-pane :label="ui.label('[在教课程列表] 与课程管理', '在教课程与管理')" name="courses">
-          <el-table :data="courses" stripe>
+          <el-table :data="courses" stripe class="desktop-table-only">
             <el-table-column prop="code" label="编号" width="90" />
             <el-table-column prop="title" label="课程名称" min-width="200" />
             <el-table-column prop="courseType" label="课程类型" width="120" />
@@ -498,7 +498,7 @@ async function saveAppt() {
               </template>
             </el-table-column>
             <el-table-column prop="fileCount" label="课件/工程数" width="110" />
-            <el-table-column label="操作" width="380">
+            <el-table-column label="操作" width="380" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" @click="router.push(`/courses/${row.id}`)">{{ ui.label('[预览课程]') }}</el-button>
                 <el-button v-if="!row.isPublished" size="small" type="success" @click="publishCourse(row.id)">{{ ui.label('[发布课程]') }}</el-button>
@@ -507,6 +507,23 @@ async function saveAppt() {
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards-only">
+            <div v-for="row in courses" :key="row.id" class="subtle-box">
+              <div class="flex-between" style="margin-bottom: 4px">
+                <el-tag size="small">{{ row.code }} · {{ row.courseType }}</el-tag>
+                <el-tag size="small" :type="row.isPublished ? 'success' : 'warning'">{{ row.isPublished ? '已发布' : '未发布' }}</el-tag>
+              </div>
+              <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px">{{ row.title }}</div>
+              <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">{{ row.teachingPlanName }} · 资源 {{ row.fileCount }} 项</div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                <el-button size="small" @click="router.push(`/courses/${row.id}`)">{{ ui.label('[预览课程]') }}</el-button>
+                <el-button v-if="!row.isPublished" size="small" type="success" @click="publishCourse(row.id)">{{ ui.label('[发布课程]') }}</el-button>
+                <el-button size="small" type="primary" plain @click="openCourseFiles(row)">{{ ui.label('[课程文件]') }}</el-button>
+                <el-button size="small" plain @click="openCourseTasks(row)">章节/直播</el-button>
+              </div>
+            </div>
+          </div>
         </el-tab-pane>
 
         <!-- 2. 题目管理：[创建题目] [题目搜索] [题目操作] -->
@@ -538,7 +555,7 @@ async function saveAppt() {
             <el-table-column prop="courseName" label="题目从属" width="190" />
             <el-table-column prop="stem" label="题干内容" min-width="260" />
             <el-table-column prop="correctAnswer" label="参考答案" width="140" />
-            <el-table-column :label="ui.label('[题目操作]')" width="210">
+            <el-table-column :label="ui.label('[题目操作]')" width="210" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" @click="previewItem = row; previewDialogVisible = true">预览</el-button>
                 <el-button size="small" type="primary" plain @click="openEditQuestion(row)">编辑</el-button>
@@ -550,7 +567,7 @@ async function saveAppt() {
 
         <!-- 3. [试卷批阅] -->
         <el-tab-pane :label="ui.label('[试卷批阅]')" name="exam-grading">
-          <el-table :data="examRecords" stripe>
+          <el-table :data="examRecords" stripe class="desktop-table-only">
             <el-table-column prop="examTitle" label="试卷名称" min-width="200" />
             <el-table-column prop="studentName" label="学生姓名" width="120" />
             <el-table-column label="批阅状态" width="110">
@@ -563,12 +580,25 @@ async function saveAppt() {
             <el-table-column prop="objectiveScore" label="客观题分" width="95" />
             <el-table-column prop="totalScore" label="总成绩" width="95" />
             <el-table-column prop="teacherComment" label="批阅评语" min-width="200" />
-            <el-table-column label="操作" width="130">
+            <el-table-column label="操作" width="130" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" type="primary" :disabled="row.status === 'unsubmitted'" @click="openGradeExam(row)">批阅试卷</el-button>
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards-only">
+            <div v-for="row in examRecords" :key="row.id" class="subtle-box">
+              <div class="flex-between" style="margin-bottom: 4px">
+                <strong>{{ row.studentName }}</strong>
+                <el-tag size="small" :type="row.status === 'graded' ? 'success' : row.status === 'ungraded' ? 'warning' : 'info'">
+                  {{ row.status === 'graded' ? `已批阅 ${row.totalScore}分` : row.status === 'ungraded' ? '未批阅' : '未交卷' }}
+                </el-tag>
+              </div>
+              <div style="font-size: 13px; margin-bottom: 6px">{{ row.examTitle }}</div>
+              <el-button size="small" type="primary" style="width: 100%" :disabled="row.status === 'unsubmitted'" @click="openGradeExam(row)">批阅试卷</el-button>
+            </div>
+          </div>
         </el-tab-pane>
 
         <!-- 4. [作业批改] 与 [游戏美术、影视动画类反馈机制] -->
@@ -661,7 +691,7 @@ async function saveAppt() {
           </el-row>
 
           <div v-show="worksSubTab === 'appointments'">
-          <el-table :data="appointments" stripe>
+          <el-table :data="appointments" stripe class="desktop-table-only">
             <el-table-column prop="studentName" label="预约学生" width="110" />
             <el-table-column prop="homeworkTitle" label="关联作品" min-width="180" />
             <el-table-column prop="preferredTime" label="预约时段" width="180" />
@@ -674,12 +704,26 @@ async function saveAppt() {
               </template>
             </el-table-column>
             <el-table-column prop="feedbackConclusion" label="反馈结论" min-width="180" />
-            <el-table-column label="操作" width="130">
+            <el-table-column label="操作" width="130" fixed="right">
               <template #default="{ row }">
                 <el-button size="small" type="primary" plain @click="openApptDialog(row)">处理预约</el-button>
               </template>
             </el-table-column>
           </el-table>
+
+          <div class="mobile-cards-only">
+            <div v-for="row in appointments" :key="row.id" class="subtle-box">
+              <div class="flex-between" style="margin-bottom: 4px">
+                <strong>{{ row.studentName }} · {{ row.preferredTime }}</strong>
+                <el-tag size="small" :type="row.status === 'completed' ? 'success' : row.status === 'confirmed' ? 'primary' : 'warning'">
+                  {{ row.status === 'completed' ? '已完成反馈' : row.status === 'confirmed' ? '已确认' : '待确认' }}
+                </el-tag>
+              </div>
+              <div style="font-size: 13px; margin-bottom: 4px">{{ row.homeworkTitle }}</div>
+              <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">{{ row.topicNote }}</div>
+              <el-button size="small" type="primary" plain style="width: 100%" @click="openApptDialog(row)">处理预约</el-button>
+            </div>
+          </div>
           </div>
         </el-tab-pane>
       </el-tabs>
