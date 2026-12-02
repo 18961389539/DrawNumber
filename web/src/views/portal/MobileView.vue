@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
@@ -14,20 +15,53 @@ const courses = ref<any[]>([])
 const activeCourse = ref<any>(null)
 const tasks = ref<any[]>([])
 const resources = ref<any[]>([])
+const membership = ref<any>(null)
+const detailTab = ref<'catalog' | 'resources'>('catalog')
 const keyword = ref('')
 const catFilter = ref('all')
+
+async function loadCourseIfNeeded() {
+  const cid = route.params.id
+  if (!cid) {
+    activeCourse.value = null
+    tasks.value = []
+    resources.value = []
+    membership.value = null
+    return
+  }
+  const res = await http.get(`/courses/${cid}`)
+  activeCourse.value = res.data.course
+  tasks.value = res.data.tasks
+  resources.value = res.data.resources
+  membership.value = res.data.myMembership
+  detailTab.value = 'catalog'
+}
 
 onMounted(async () => {
   const { data } = await http.get('/portal/home')
   courses.value = data.courses
-  const cid = route.params.id
-  if (cid) {
-    const res = await http.get(`/courses/${cid}`)
-    activeCourse.value = res.data.course
-    tasks.value = res.data.tasks
-    resources.value = res.data.resources
-  }
+  await loadCourseIfNeeded()
 })
+
+watch(() => route.params.id, loadCourseIfNeeded)
+
+async function enrollMobile() {
+  if (!auth.isLoggedIn) return router.push({ path: '/auth', query: { redirect: route.fullPath } })
+  await http.post(`/courses/${activeCourse.value.id}/enroll`)
+  ElMessage.success('已加入课程学习')
+  await loadCourseIfNeeded()
+}
+
+async function toggleFavMobile() {
+  if (!auth.isLoggedIn) return router.push({ path: '/auth', query: { redirect: route.fullPath } })
+  const { data } = await http.post(`/courses/${activeCourse.value.id}/favorite`)
+  ElMessage.success(data.isFavorite ? '已收藏该课程' : '已取消收藏')
+  await loadCourseIfNeeded()
+}
+
+function downloadResource(fileId: number) {
+  window.open(`/api/courses/files/${fileId}/download`, '_blank')
+}
 
 const filteredMobileCourses = computed(() => {
   return courses.value.filter((c) => {
@@ -61,21 +95,50 @@ const filteredMobileCourses = computed(() => {
       <div v-if="activeCourse" class="section-card">
         <el-button text @click="router.push('/mobile')">← 返回移动端课程列表</el-button>
         <div style="display: flex; gap: 14px; align-items: center; margin-top: 8px; flex-wrap: wrap">
-          <img v-if="activeCourse.qrCodeDataUri" :src="activeCourse.qrCodeDataUri" style="width: 96px; height: 96px; border: 1px solid var(--border-color); border-radius: 8px" />
-          <div style="flex: 1; min-width: 200px">
+          <img v-if="activeCourse.qrCodeDataUri" :src="activeCourse.qrCodeDataUri" style="width: 96px; height: 96px; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; padding: 4px" />
+          <div style="flex: 1; min-width: 190px">
             <el-tag size="small">{{ activeCourse.category }}</el-tag>
             <h3 style="margin: 6px 0">{{ activeCourse.title }}</h3>
-            <div style="font-size: 12px; color: var(--text-sub)">教学计划：{{ activeCourse.teachingPlanName }}</div>
+            <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">教学计划：{{ activeCourse.teachingPlanName }}</div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <el-button v-if="!membership?.isEnrolled" size="small" type="success" @click="enrollMobile">加入课程</el-button>
+              <el-tag v-else size="small" type="success">已加入 · 进度 {{ Math.round(membership.progressPercent || 0) }}%</el-tag>
+              <el-button size="small" plain :type="membership?.isFavorite ? 'warning' : 'default'" @click="toggleFavMobile">
+                {{ membership?.isFavorite ? '★ 已收藏' : '☆ 收藏课程' }}
+              </el-button>
+            </div>
           </div>
         </div>
         <el-divider />
-        <h4 style="margin: 0 0 10px">课程任务目录（点击开始移动观看）</h4>
-        <div v-for="t in tasks" :key="t.id" class="mobile-task-item" @click="router.push(`/study/${t.id}`)">
-          <div>
-            <div style="font-weight: 600; font-size: 14px">{{ t.taskTitle }}</div>
-            <div style="font-size: 12px; color: var(--text-sub)">{{ t.chapterTitle }} · {{ Math.round(t.durationSeconds / 60) }} 分钟</div>
+        <el-radio-group v-model="detailTab" size="small" style="margin-bottom: 12px">
+          <el-radio-button value="catalog">{{ ui.label('[课程目录]', '课程目录') }} ({{ tasks.length }})</el-radio-button>
+          <el-radio-button value="resources">{{ ui.label('[资料区] 工程包', '配套工程包') }} ({{ resources.length }})</el-radio-button>
+        </el-radio-group>
+
+        <div v-if="detailTab === 'catalog'">
+          <div v-for="t in tasks" :key="t.id" class="mobile-task-item" @click="router.push(`/study/${t.id}`)">
+            <div style="flex: 1; min-width: 0">
+              <div style="font-weight: 600; font-size: 14px">{{ t.taskTitle }}</div>
+              <div style="font-size: 12px; color: var(--text-sub)">
+                {{ t.chapterTitle }} · {{ Math.round(t.durationSeconds / 60) }} 分钟
+                <el-tag v-if="t.taskType === 'live'" size="small" type="warning" style="margin-left: 4px">{{ t.liveStatus || '未开始' }}</el-tag>
+              </div>
+            </div>
+            <el-button type="primary" size="small" plain>学习</el-button>
           </div>
-          <el-button type="primary" size="small" plain>学习</el-button>
+        </div>
+
+        <div v-else>
+          <div v-for="r in resources" :key="r.id" class="mobile-task-item" @click="downloadResource(r.id)">
+            <div style="flex: 1; min-width: 0">
+              <div style="font-weight: 600; font-size: 13px">{{ r.title }}</div>
+              <div style="font-size: 12px; color: var(--text-sub)">
+                {{ r.packCode }} · {{ r.softwareVersion }} · {{ Math.max(1, Math.round(r.fileSizeBytes / 1024)) }} KB
+              </div>
+            </div>
+            <el-button type="primary" size="small" plain>下载</el-button>
+          </div>
+          <el-empty v-if="resources.length === 0" description="暂无工程资料" />
         </div>
       </div>
 
