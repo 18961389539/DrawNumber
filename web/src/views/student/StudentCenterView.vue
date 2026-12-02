@@ -205,6 +205,9 @@ const stuSummary = computed(() => ({
               </el-card>
             </el-col>
           </el-row>
+          <el-empty v-if="filteredCourses.length === 0" description="当前筛选下暂无课程">
+            <el-button size="small" type="primary" plain @click="courseFilter = 'all'">查看全部课程</el-button>
+          </el-empty>
         </el-tab-pane>
 
         <!-- 小组讨论 -->
@@ -317,6 +320,9 @@ const stuSummary = computed(() => ({
               </el-button>
             </div>
           </div>
+          <el-empty v-if="filteredExams.length === 0" description="当前状态下暂无考试记录">
+            <el-button size="small" type="primary" plain @click="examFilter = 'all'">查看全部考试</el-button>
+          </el-empty>
         </el-tab-pane>
 
         <!-- 我的作业与作品反馈 -->

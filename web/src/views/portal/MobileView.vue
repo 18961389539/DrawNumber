@@ -160,6 +160,9 @@ const filteredMobileCourses = computed(() => {
               <el-tag size="small" type="info">{{ c.projectPackCount }} 套工程包</el-tag>
             </div>
           </div>
+          <el-empty v-if="filteredMobileCourses.length === 0" description="未找到匹配课程">
+            <el-button size="small" type="primary" plain @click="keyword = ''; catFilter = 'all'">重置筛选</el-button>
+          </el-empty>
         </div>
       </div>
     </div>

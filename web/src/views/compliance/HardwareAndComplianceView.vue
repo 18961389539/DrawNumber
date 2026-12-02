@@ -83,6 +83,13 @@ const checklist = [
 
 <template>
   <div class="page-container">
+    <div style="margin-bottom: 12px">
+      <el-breadcrumb separator="/">
+        <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+        <el-breadcrumb-item>设备模拟与验收台账</el-breadcrumb-item>
+      </el-breadcrumb>
+    </div>
+
     <div class="section-card">
       <el-tag type="warning">硬件适配模拟 & 资质验收对标中心</el-tag>
       <h2 style="margin: 6px 0 4px">XP-Pen Deco Pro MW Gen2 硬件模拟联调与软件验收台账</h2>

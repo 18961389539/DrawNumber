@@ -42,6 +42,13 @@ async function onAvatarChange(ev: Event) {
 
 <template>
   <div class="page-container" style="max-width: 780px">
+    <div style="margin-bottom: 12px">
+      <el-breadcrumb separator="/">
+        <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+        <el-breadcrumb-item>个人主页与信息维护</el-breadcrumb-item>
+      </el-breadcrumb>
+    </div>
+
     <div class="section-card">
       <div class="flex-between" style="margin-bottom: 16px">
         <h2 style="margin: 0">个人主页和信息维护</h2>

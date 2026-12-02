@@ -109,6 +109,14 @@ function printReport() {
 
 <template>
   <div class="page-container" v-if="archive">
+    <div class="flex-between no-print" style="margin-bottom: 12px">
+      <el-breadcrumb separator="/">
+        <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+        <el-breadcrumb-item :to="{ path: '/student' }">学习中心</el-breadcrumb-item>
+        <el-breadcrumb-item>学生职业档案与五维评估</el-breadcrumb-item>
+      </el-breadcrumb>
+    </div>
+
     <div class="section-card flex-between no-print">
       <div>
         <el-tag size="small" type="primary">{{ ui.label('[学生档案功能] & [教学功能] 评估报告', '学生职业档案与五维评估报告') }}</el-tag>

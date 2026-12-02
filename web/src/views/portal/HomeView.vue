@@ -126,7 +126,7 @@ const filteredCourses = () => {
         </el-col>
       </el-row>
 
-      <el-row v-else :gutter="16">
+      <el-row v-else-if="filteredCourses().length > 0" :gutter="16">
         <el-col v-for="c in filteredCourses()" :key="c.id" :xs="24" :sm="12" :md="8" style="margin-bottom: 16px">
           <el-card shadow="hover" :body-style="{ padding: '0px' }" class="course-card">
             <img :src="c.coverUrl" :alt="c.title" class="course-cover" @click="router.push(`/courses/${c.id}`)" />
@@ -152,6 +152,10 @@ const filteredCourses = () => {
           </el-card>
         </el-col>
       </el-row>
+
+      <el-empty v-else description="未找到匹配的实训课程">
+        <el-button type="primary" plain @click="searchKeyword = ''">清空搜索条件</el-button>
+      </el-empty>
     </div>
   </div>
 </template>

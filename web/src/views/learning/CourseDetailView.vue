@@ -74,6 +74,15 @@ async function postDiscussion() {
 <template>
   <div class="page-container" v-loading="loading">
     <template v-if="detail">
+      <div class="flex-between" style="margin-bottom: 12px">
+        <el-breadcrumb separator="/">
+          <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+          <el-breadcrumb-item :to="{ path: '/student' }">学习中心</el-breadcrumb-item>
+          <el-breadcrumb-item>{{ detail.course.title }}</el-breadcrumb-item>
+        </el-breadcrumb>
+        <el-button size="small" text @click="router.back()">← 返回上一页</el-button>
+      </div>
+
       <!-- [课程基本信息] -->
       <div class="section-card">
         <div class="course-header-grid">
