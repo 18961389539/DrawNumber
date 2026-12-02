@@ -450,7 +450,7 @@ async function submitAppointment() {
       </el-col>
     </el-row>
 
-    <el-dialog v-model="apptDialogVisible" title="发起[预约反馈]" width="420px">
+    <el-dialog v-model="apptDialogVisible" :title="ui.label('发起[预约反馈]', '发起预约反馈')" width="420px">
       <el-form label-position="top">
         <el-form-item label="期望预约时间段">
           <el-input v-model="apptForm.preferredTime" />

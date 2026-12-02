@@ -3,10 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
+import { useUiStore } from '../../stores/ui'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const ui = useUiStore()
 
 const courses = ref<any[]>([])
 const activeCourse = ref<any>(null)
@@ -44,7 +46,7 @@ const filteredMobileCourses = computed(() => {
     <div class="mobile-header section-card">
       <div class="flex-between">
         <div>
-          <el-tag size="small" type="success">[手机端] 移动学习自适应入口</el-tag>
+          <el-tag size="small" type="success">{{ ui.label('[手机端] 移动学习自适应入口', '移动学习自适应入口') }}</el-tag>
           <h2 style="margin: 6px 0 4px">移动学习中心（iPad / 手机 H5）</h2>
           <div style="font-size: 13px; color: var(--text-sub)">随时随地观看 1080P 教学视频、扫码直达课程与查看成绩反馈</div>
         </div>

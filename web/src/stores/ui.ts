@@ -23,5 +23,9 @@ export const useUiStore = defineStore('ui', {
       this.specBadgeMode = !this.specBadgeMode
       localStorage.setItem('dp_spec_badge', this.specBadgeMode ? '1' : '0')
     },
+    label(specText: string, cleanText?: string): string {
+      if (this.specBadgeMode) return specText
+      return cleanText ?? specText.replace(/\[([^\]]+)\]/g, '$1')
+    },
   },
 })

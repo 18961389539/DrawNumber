@@ -352,7 +352,7 @@ async function exportOpsExcel() {
         </el-tab-pane>
 
         <!-- 2. 管理中心面板：[公告] & [数据统计] -->
-        <el-tab-pane label="管理中心面板（[公告] / 在线统计）" name="panel">
+        <el-tab-pane :label="ui.label('管理中心面板（[公告] / 在线统计）', '管理中心与公告')" name="panel">
           <template v-if="overview">
             <el-row :gutter="14" style="margin-bottom: 16px">
               <el-col :xs="8">
@@ -377,7 +377,7 @@ async function exportOpsExcel() {
 
             <el-row :gutter="16">
               <el-col :xs="24" :md="12">
-                <h4>[公告] 管理</h4>
+                <h4>{{ ui.label('[公告] 管理', '公告管理') }}</h4>
                 <div v-if="auth.isAdmin" class="subtle-box" style="margin-bottom: 12px">
                   <el-input v-model="noticeForm.title" placeholder="公告 / 升级信息标题" style="margin-bottom: 8px" />
                   <el-input v-model="noticeForm.content" type="textarea" :rows="2" placeholder="内容说明" style="margin-bottom: 8px" />
@@ -413,8 +413,8 @@ async function exportOpsExcel() {
               <el-button @click="loadStudents">查询</el-button>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap">
-              <el-button type="primary" @click="addStuVisible = true">[添加新学生]</el-button>
-              <el-button type="success" @click="importVisible = true">[批量导入] (Excel)</el-button>
+              <el-button type="primary" @click="addStuVisible = true">{{ ui.label('[添加新学生]') }}</el-button>
+              <el-button type="success" @click="importVisible = true">{{ ui.label('[批量导入] (Excel)', 'Excel 批量导入') }}</el-button>
             </div>
           </div>
 
@@ -431,17 +431,17 @@ async function exportOpsExcel() {
             <el-table-column label="超管操作" width="260">
               <template #default="{ row }">
                 <label class="el-button el-button--small el-button--primary is-plain" style="cursor: pointer; margin-right: 8px">
-                  [修改学生头像]
+                  {{ ui.label('[修改学生头像]') }}
                   <input type="file" accept=".jpg,.jpeg,.gif,.png" style="display: none" @change="(e) => uploadStudentAvatar(row.id, e)" />
                 </label>
-                <el-button size="small" type="warning" plain @click="resetTarget = row; resetPwdVisible = true">[修改密码]</el-button>
+                <el-button size="small" type="warning" plain @click="resetTarget = row; resetPwdVisible = true">{{ ui.label('[修改密码]') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
 
         <!-- 4. 数据统计（运维查询） -->
-        <el-tab-pane v-if="auth.isAdmin" label="数据统计（[数据统计查询] / 趋势 / 明细）" name="ops">
+        <el-tab-pane v-if="auth.isAdmin" :label="ui.label('数据统计（[数据统计查询] / 趋势 / 明细）', '运维数据统计')" name="ops">
           <div class="flex-between" style="margin-bottom: 12px">
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
               <el-radio-group v-model="opsRange" size="small" @change="loadOpsStats">
@@ -470,7 +470,7 @@ async function exportOpsExcel() {
 
           <div ref="opsChartRef" style="width: 100%; height: 280px; margin-bottom: 16px" />
 
-          <h4 style="margin: 0 0 8px">[数据统计——明细]</h4>
+          <h4 style="margin: 0 0 8px">{{ ui.label('[数据统计——明细]', '数据统计明细') }}</h4>
           <el-table v-if="opsData" :data="opsData.items" size="small" stripe max-height="300">
             <el-table-column prop="statDate" label="统计日期" width="120" />
             <el-table-column prop="loginCount" label="登录人数" />
@@ -484,7 +484,7 @@ async function exportOpsExcel() {
     </div>
 
     <!-- [添加新学生] -->
-    <el-dialog v-model="addStuVisible" title="[添加新学生]" width="460px">
+    <el-dialog v-model="addStuVisible" :title="ui.label('[添加新学生]')" width="460px">
       <el-form label-position="top">
         <el-form-item label="邮箱地址"><el-input v-model="addStuForm.email" placeholder="例如 stu@school.edu.cn" /></el-form-item>
         <el-form-item label="学生名"><el-input v-model="addStuForm.displayName" /></el-form-item>
@@ -510,7 +510,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [批量导入] -->
-    <el-dialog v-model="importVisible" title="[批量导入] Excel 学生信息" width="520px">
+    <el-dialog v-model="importVisible" :title="ui.label('[批量导入] Excel 学生信息', 'Excel 批量导入学生信息')" width="520px">
       <div style="margin-bottom: 12px">
         <el-button size="small" type="primary" plain @click="downloadTemplate">下载标准 Excel 实例模板与说明</el-button>
       </div>
@@ -535,7 +535,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [修改密码] -->
-    <el-dialog v-model="resetPwdVisible" :title="`[修改密码] - ${resetTarget?.displayName || ''}`" width="400px">
+    <el-dialog v-model="resetPwdVisible" :title="`${ui.label('[修改密码]')} - ${resetTarget?.displayName || ''}`" width="400px">
       <el-input v-model="newPassword" type="password" show-password placeholder="请输入重置后的新密码" />
       <template #footer>
         <el-button @click="resetPwdVisible = false">取消</el-button>

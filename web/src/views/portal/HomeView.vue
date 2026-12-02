@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import http from '../../api/http'
+import { useUiStore } from '../../stores/ui'
 
+const ui = useUiStore()
 const router = useRouter()
 const loading = ref(true)
 const summary = ref({ courseCount: 9, resourcePackCount: 36, studentCount: 6, totalHours: 40 })
@@ -48,8 +50,8 @@ const filteredCourses = () => {
           游戏美术/影视动画圈点批注反馈、在线考试与五维教学评估闭环。
         </p>
         <div class="hero-actions">
-          <el-button type="primary" size="large" @click="router.push('/student')">进入 [学习中心]</el-button>
-          <el-button size="large" @click="router.push('/mobile')">打开 [手机端]</el-button>
+          <el-button type="primary" size="large" @click="router.push('/student')">{{ ui.label('进入 [学习中心]', '进入学习中心') }}</el-button>
+          <el-button size="large" @click="router.push('/mobile')">{{ ui.label('打开 [手机端]', '打开手机端') }}</el-button>
           <el-button size="large" plain @click="router.push('/compliance')">数位板模拟联调与验收台账</el-button>
         </div>
       </div>
@@ -77,7 +79,7 @@ const filteredCourses = () => {
       <el-col :xs="24" :md="14">
         <div class="section-card" style="height: 100%">
           <div class="flex-between" style="margin-bottom: 10px">
-            <h3 style="margin: 0">[公告] 平台动态与实训通知</h3>
+            <h3 style="margin: 0">{{ ui.label('[公告] 平台动态与实训通知', '平台公告与实训通知') }}</h3>
             <el-tag size="small" type="info">实时同步</el-tag>
           </div>
           <el-timeline>
@@ -96,7 +98,7 @@ const filteredCourses = () => {
       <el-col :xs="24" :md="10">
         <div class="section-card" style="height: 100%">
           <div class="flex-between" style="margin-bottom: 10px">
-            <h3 style="margin: 0">[学生动态] 最新实训轨迹</h3>
+            <h3 style="margin: 0">{{ ui.label('[学生动态] 最新实训轨迹', '学生最新实训轨迹') }}</h3>
             <el-button text size="small" @click="router.push('/archive')">查看职业档案</el-button>
           </div>
           <div v-for="act in activities.slice(0, 5)" :key="act.id" class="activity-row">

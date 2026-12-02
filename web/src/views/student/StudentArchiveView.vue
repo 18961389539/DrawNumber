@@ -103,7 +103,7 @@ function printReport() {
   <div class="page-container" v-if="archive">
     <div class="section-card flex-between no-print">
       <div>
-        <el-tag size="small" type="primary">[学生档案功能] & [教学功能] 评估报告</el-tag>
+        <el-tag size="small" type="primary">{{ ui.label('[学生档案功能] & [教学功能] 评估报告', '学生职业档案与五维评估报告') }}</el-tag>
         <h2 style="margin: 6px 0 0">学生数字职业档案与五维教学评估系统</h2>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

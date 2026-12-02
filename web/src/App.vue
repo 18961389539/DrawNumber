@@ -104,9 +104,9 @@ function handleLogout() {
     <el-drawer v-model="mobileDrawer" title="平台导航" size="75%">
       <div class="drawer-menu">
         <el-button block @click="go('/')">首页</el-button>
-        <el-button block @click="go('/student')">[学习中心]</el-button>
-        <el-button block @click="go('/mobile')">[手机端] 移动学习</el-button>
-        <el-button block @click="go('/archive')">[学生档案功能] 与评估</el-button>
+        <el-button block @click="go('/student')">{{ ui.label('[学习中心]') }}</el-button>
+        <el-button block @click="go('/mobile')">{{ ui.label('[手机端] 移动学习') }}</el-button>
+        <el-button block @click="go('/archive')">{{ ui.label('[学生档案功能] 与评估', '学生职业档案与评估') }}</el-button>
         <el-button v-if="auth.isTeacherOrAdmin" block @click="go('/teacher')">教师端工作台</el-button>
         <el-button v-if="auth.isTeacherOrAdmin" block @click="go('/admin')">后台与大数据分析</el-button>
         <el-button block @click="go('/compliance')">XP-Pen 数位板模拟 / 软著台账</el-button>

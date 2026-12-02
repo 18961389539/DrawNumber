@@ -478,7 +478,7 @@ async function saveAppt() {
         <h2 style="margin: 6px 0 0">教师教学与课程管理工作台</h2>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
-        <el-button type="primary" @click="createCourseVisible = true">[创建课程]</el-button>
+        <el-button type="primary" @click="createCourseVisible = true">{{ ui.label('[创建课程]') }}</el-button>
         <el-button plain @click="router.push('/archive')">查看学生档案与评估</el-button>
       </div>
     </div>
@@ -486,7 +486,7 @@ async function saveAppt() {
     <div class="section-card">
       <el-tabs v-model="activeTab">
         <!-- 1. 课程管理：[在教课程列表] [创建课程] [发布课程] [预览课程] [课程文件] -->
-        <el-tab-pane label="[在教课程列表] 与课程管理" name="courses">
+        <el-tab-pane :label="ui.label('[在教课程列表] 与课程管理', '在教课程与管理')" name="courses">
           <el-table :data="courses" stripe>
             <el-table-column prop="code" label="编号" width="90" />
             <el-table-column prop="title" label="课程名称" min-width="200" />
@@ -500,9 +500,9 @@ async function saveAppt() {
             <el-table-column prop="fileCount" label="课件/工程数" width="110" />
             <el-table-column label="操作" width="380">
               <template #default="{ row }">
-                <el-button size="small" @click="router.push(`/courses/${row.id}`)">[预览课程]</el-button>
-                <el-button v-if="!row.isPublished" size="small" type="success" @click="publishCourse(row.id)">[发布课程]</el-button>
-                <el-button size="small" type="primary" plain @click="openCourseFiles(row)">[课程文件]</el-button>
+                <el-button size="small" @click="router.push(`/courses/${row.id}`)">{{ ui.label('[预览课程]') }}</el-button>
+                <el-button v-if="!row.isPublished" size="small" type="success" @click="publishCourse(row.id)">{{ ui.label('[发布课程]') }}</el-button>
+                <el-button size="small" type="primary" plain @click="openCourseFiles(row)">{{ ui.label('[课程文件]') }}</el-button>
                 <el-button size="small" plain @click="openCourseTasks(row)">章节/直播</el-button>
               </template>
             </el-table-column>
@@ -524,10 +524,10 @@ async function saveAppt() {
                 <el-option v-for="c in courses" :key="c.id" :label="c.title" :value="c.id" />
               </el-select>
               <el-input v-model="qSearch.keyword" placeholder="关键词搜索" clearable style="width: 200px" />
-              <el-button type="primary" @click="searchQuestions">[题目搜索]</el-button>
+              <el-button type="primary" @click="searchQuestions">{{ ui.label('[题目搜索]') }}</el-button>
             </div>
             <div style="display: flex; gap: 8px">
-              <el-button type="success" @click="openCreateQuestion">[创建题目]</el-button>
+              <el-button type="success" @click="openCreateQuestion">{{ ui.label('[创建题目]') }}</el-button>
               <el-button type="warning" plain @click="examDialogVisible = true">组卷发布考试</el-button>
             </div>
           </div>
@@ -538,7 +538,7 @@ async function saveAppt() {
             <el-table-column prop="courseName" label="题目从属" width="190" />
             <el-table-column prop="stem" label="题干内容" min-width="260" />
             <el-table-column prop="correctAnswer" label="参考答案" width="140" />
-            <el-table-column label="[题目操作]" width="210">
+            <el-table-column :label="ui.label('[题目操作]')" width="210">
               <template #default="{ row }">
                 <el-button size="small" @click="previewItem = row; previewDialogVisible = true">预览</el-button>
                 <el-button size="small" type="primary" plain @click="openEditQuestion(row)">编辑</el-button>
@@ -549,7 +549,7 @@ async function saveAppt() {
         </el-tab-pane>
 
         <!-- 3. [试卷批阅] -->
-        <el-tab-pane label="[试卷批阅]" name="exam-grading">
+        <el-tab-pane :label="ui.label('[试卷批阅]')" name="exam-grading">
           <el-table :data="examRecords" stripe>
             <el-table-column prop="examTitle" label="试卷名称" min-width="200" />
             <el-table-column prop="studentName" label="学生姓名" width="120" />
@@ -686,7 +686,7 @@ async function saveAppt() {
     </div>
 
     <!-- [创建课程]弹窗 -->
-    <el-dialog v-model="createCourseVisible" title="[创建课程]" width="520px">
+    <el-dialog v-model="createCourseVisible" :title="ui.label('[创建课程]')" width="520px">
       <el-form label-position="top">
         <el-form-item label="课程名称"><el-input v-model="courseForm.title" placeholder="例如：数字原画光影构图实训" /></el-form-item>
         <el-form-item label="课程类型">
@@ -709,7 +709,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- [课程文件] 批量上传/删除弹窗 -->
-    <el-dialog v-model="fileDialogVisible" :title="`[课程文件] 管理 - ${currentFileCourse?.title || ''}`" width="700px">
+    <el-dialog v-model="fileDialogVisible" :title="`${ui.label('[课程文件]')} 管理 - ${currentFileCourse?.title || ''}`" width="700px">
       <div class="flex-between" style="margin-bottom: 12px">
         <div style="display: flex; gap: 8px; align-items: center">
           <input type="file" multiple @change="(e: any) => (batchUploadFiles = e.target.files)" />
@@ -729,7 +729,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- [创建题目/编辑] -->
-    <el-dialog v-model="questionDialogVisible" :title="editingQId ? '编辑题目' : '[创建题目]'" width="560px">
+    <el-dialog v-model="questionDialogVisible" :title="editingQId ? '编辑题目' : ui.label('[创建题目]')" width="560px">
       <el-form label-position="top">
         <el-form-item label="题目从属课程">
           <el-select v-model="qForm.courseId" style="width: 100%">
@@ -798,7 +798,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 试卷批阅弹窗 -->
-    <el-dialog v-model="gradeExamVisible" title="[试卷批阅]" width="480px">
+    <el-dialog v-model="gradeExamVisible" :title="ui.label('[试卷批阅]')" width="480px">
       <div v-if="activeRecord">
         <p><strong>学生：</strong>{{ activeRecord.studentName }} ｜ <strong>客观题自动判分：</strong>{{ activeRecord.objectiveScore }} 分</p>
         <div style="background: #f8fafc; padding: 10px; border-radius: 6px; margin-bottom: 12px; font-size: 13px">
@@ -817,7 +817,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 预约反馈处理弹窗 -->
-    <el-dialog v-model="apptEditVisible" title="处理[预约反馈]" width="460px">
+    <el-dialog v-model="apptEditVisible" :title="ui.label('处理[预约反馈]', '处理预约反馈')" width="460px">
       <el-form label-position="top">
         <el-form-item label="预约状态">
           <el-select v-model="apptForm.status" style="width: 100%">
