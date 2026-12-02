@@ -4,9 +4,18 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useUiStore } from '../../stores/ui'
+import WorkCompareDialog from '../../components/WorkCompareDialog.vue'
 
 const ui = useUiStore()
 const router = useRouter()
+const worksViewMode = ref<'gallery' | 'table'>('gallery')
+const compareVisible = ref(false)
+const compareWork = ref<any>(null)
+
+function openCompare(w: any) {
+  compareWork.value = w
+  compareVisible.value = true
+}
 const mainTab = ref('courses')
 const courseFilter = ref('all')
 const examFilter = ref('all')
@@ -297,18 +306,82 @@ const stuSummary = computed(() => ({
 
         <!-- 我的作业与作品反馈 -->
         <el-tab-pane label="我的作品与预约反馈" name="works">
-          <el-table :data="myWorks" stripe>
-            <el-table-column prop="title" label="作品 / 作业名称" min-width="200" />
-            <el-table-column prop="courseName" label="所属课程" width="160" />
-            <el-table-column prop="submissionType" label="类型" width="120" />
-            <el-table-column label="评分" width="90">
+          <div class="flex-between" style="margin-bottom: 12px">
+            <span style="font-size: 13px; color: var(--text-sub)">点击作品缩略图可放大查看，支持原图与教师圈点批注图并排对比</span>
+            <el-radio-group v-model="worksViewMode" size="small">
+              <el-radio-button value="gallery">画廊视图</el-radio-button>
+              <el-radio-button value="table">列表视图</el-radio-button>
+            </el-radio-group>
+          </div>
+
+          <el-row v-if="worksViewMode === 'gallery'" :gutter="14">
+            <el-col v-for="w in myWorks" :key="w.id" :xs="24" :sm="12" :md="8" style="margin-bottom: 14px">
+              <el-card shadow="hover" :body-style="{ padding: '0px' }" style="overflow: hidden; border-radius: 10px">
+                <el-image
+                  v-if="w.annotationImageDataUrl || w.previewImageUrl"
+                  :src="w.annotationImageDataUrl || w.previewImageUrl"
+                  :preview-src-list="[w.previewImageUrl, w.annotationImageDataUrl].filter(Boolean)"
+                  preview-teleported
+                  fit="cover"
+                  style="width: 100%; height: 168px; display: block; background: var(--bg-subtle)"
+                />
+                <div v-else class="subtle-box" style="height: 168px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 0">
+                  暂无图像预览
+                </div>
+                <div style="padding: 12px">
+                  <div class="flex-between" style="margin-bottom: 6px">
+                    <el-tag size="small" :type="w.submissionType === 'homework' ? 'info' : 'danger'">
+                      {{ w.submissionType === 'game_art' ? '游戏美术' : w.submissionType === 'film_animation' ? '影视动画' : '实训作业' }}
+                    </el-tag>
+                    <el-tag size="small" :type="w.score != null ? 'success' : 'warning'">
+                      {{ w.score != null ? `${w.score} 分` : '待评' }}
+                    </el-tag>
+                  </div>
+                  <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px">{{ w.title }}</div>
+                  <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">{{ w.courseName }} ｜ v{{ w.version }}</div>
+                  <div style="font-size: 12px; color: var(--surface-success-text); min-height: 32px; margin-bottom: 8px">
+                    {{ w.teacherFeedback || '等待教师点评...' }}
+                  </div>
+                  <el-button size="small" type="primary" plain style="width: 100%" @click="openCompare(w)">
+                    {{ w.annotationImageDataUrl ? '对比原图与批注' : '查看作品详情' }}
+                  </el-button>
+                </div>
+              </el-card>
+            </el-col>
+          </el-row>
+
+          <el-table v-else :data="myWorks" stripe>
+            <el-table-column label="作品缩略图" width="110">
+              <template #default="{ row }">
+                <el-image
+                  v-if="row.annotationImageDataUrl || row.previewImageUrl"
+                  :src="row.annotationImageDataUrl || row.previewImageUrl"
+                  :preview-src-list="[row.previewImageUrl, row.annotationImageDataUrl].filter(Boolean)"
+                  preview-teleported
+                  fit="cover"
+                  style="width: 80px; height: 48px; border-radius: 6px; display: block"
+                />
+                <span v-else style="color: var(--text-sub)">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="title" label="作品 / 作业名称" min-width="190" />
+            <el-table-column prop="courseName" label="所属课程" width="150" />
+            <el-table-column prop="submissionType" label="类型" width="110" />
+            <el-table-column label="评分" width="85">
               <template #default="{ row }">{{ row.score != null ? `${row.score} 分` : '待评' }}</template>
             </el-table-column>
-            <el-table-column prop="teacherFeedback" label="教师反馈" min-width="220" />
+            <el-table-column prop="teacherFeedback" label="教师反馈" min-width="200" />
+            <el-table-column label="对比" width="110">
+              <template #default="{ row }">
+                <el-button size="small" type="primary" plain @click="openCompare(row)">大图对比</el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <WorkCompareDialog v-model="compareVisible" :work="compareWork" />
 
     <el-dialog v-model="examDialog" :title="activePaper?.exam?.title || '在线考试'" width="680px">
       <div v-if="activePaper">

@@ -6,10 +6,18 @@ import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
+import WorkCompareDialog from '../../components/WorkCompareDialog.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
 const ui = useUiStore()
+const archiveWorksMode = ref<'gallery' | 'table'>('gallery')
+const compareVisible = ref(false)
+const compareWork = ref<any>(null)
+function openArchiveCompare(w: any) {
+  compareWork.value = w
+  compareVisible.value = true
+}
 let radarObserver: ResizeObserver | null = null
 
 const studentList = ref<any[]>([])
@@ -162,16 +170,69 @@ function printReport() {
     </el-row>
 
     <div class="section-card">
-      <h3 style="margin-top: 0">实训作业与数字绘画作品档案</h3>
-      <el-table :data="archive.worksAndHomeworks" stripe>
+      <div class="flex-between" style="margin-bottom: 12px">
+        <h3 style="margin: 0">实训作业与数字绘画作品档案</h3>
+        <el-radio-group v-model="archiveWorksMode" size="small" class="no-print">
+          <el-radio-button value="gallery">作品画廊</el-radio-button>
+          <el-radio-button value="table">档案明细表</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <el-row v-if="archiveWorksMode === 'gallery'" :gutter="14">
+        <el-col v-for="w in archive.worksAndHomeworks" :key="w.id" :xs="24" :sm="12" :md="8" style="margin-bottom: 12px">
+          <div style="border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; background: var(--bg-subtle)">
+            <el-image
+              v-if="w.annotationImageDataUrl || w.previewImageUrl"
+              :src="w.annotationImageDataUrl || w.previewImageUrl"
+              :preview-src-list="[w.previewImageUrl, w.annotationImageDataUrl].filter(Boolean)"
+              preview-teleported
+              fit="cover"
+              style="width: 100%; height: 150px; display: block"
+            />
+            <div style="padding: 10px 12px">
+              <div class="flex-between" style="margin-bottom: 4px">
+                <el-tag size="small">{{ w.submissionType }}</el-tag>
+                <el-tag size="small" :type="w.score != null ? 'success' : 'warning'">{{ w.score != null ? `${w.score} 分` : '待评' }}</el-tag>
+              </div>
+              <div style="font-weight: 700; font-size: 13px; margin-bottom: 4px">{{ w.title }}</div>
+              <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">{{ w.teacherFeedback || '暂无评语' }}</div>
+              <el-button size="small" type="primary" plain class="no-print" style="width: 100%" @click="openArchiveCompare(w)">
+                {{ w.annotationImageDataUrl ? '原图 / 批注大图对比' : '放大查看详情' }}
+              </el-button>
+            </div>
+          </div>
+        </el-col>
+      </el-row>
+
+      <el-table v-else :data="archive.worksAndHomeworks" stripe>
+        <el-table-column label="缩略图" width="105">
+          <template #default="{ row }">
+            <el-image
+              v-if="row.annotationImageDataUrl || row.previewImageUrl"
+              :src="row.annotationImageDataUrl || row.previewImageUrl"
+              :preview-src-list="[row.previewImageUrl, row.annotationImageDataUrl].filter(Boolean)"
+              preview-teleported
+              fit="cover"
+              style="width: 76px; height: 46px; border-radius: 6px; display: block"
+            />
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="title" label="作品 / 作业标题" min-width="200" />
         <el-table-column prop="submissionType" label="类型" width="120" />
         <el-table-column label="得分" width="90">
           <template #default="{ row }">{{ row.score != null ? `${row.score} 分` : '待评' }}</template>
         </el-table-column>
-        <el-table-column prop="teacherFeedback" label="教师评估评语" min-width="240" />
+        <el-table-column prop="teacherFeedback" label="教师评估评语" min-width="220" />
+        <el-table-column label="对比" width="110" class-name="no-print">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" plain @click="openArchiveCompare(row)">大图对比</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
+
+    <WorkCompareDialog v-model="compareVisible" :work="compareWork" />
 
     <div class="section-card">
       <h3 style="margin-top: 0">关联课程数字资源（36套工程包节选）</h3>
