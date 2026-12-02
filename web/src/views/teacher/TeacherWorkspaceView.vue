@@ -686,7 +686,7 @@ async function saveAppt() {
     </div>
 
     <!-- [创建课程]弹窗 -->
-    <el-dialog v-model="createCourseVisible" :title="ui.label('[创建课程]')" width="520px">
+    <el-dialog v-model="createCourseVisible" :title="ui.label('[创建课程]')" width="min(94vw, 520px)">
       <el-form label-position="top">
         <el-form-item label="课程名称"><el-input v-model="courseForm.title" placeholder="例如：数字原画光影构图实训" /></el-form-item>
         <el-form-item label="课程类型">
@@ -709,7 +709,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- [课程文件] 批量上传/删除弹窗 -->
-    <el-dialog v-model="fileDialogVisible" :title="`${ui.label('[课程文件]')} 管理 - ${currentFileCourse?.title || ''}`" width="700px">
+    <el-dialog v-model="fileDialogVisible" :title="`${ui.label('[课程文件]')} 管理 - ${currentFileCourse?.title || ''}`" width="min(94vw, 700px)">
       <div class="flex-between" style="margin-bottom: 12px">
         <div style="display: flex; gap: 8px; align-items: center">
           <input type="file" multiple @change="(e: any) => (batchUploadFiles = e.target.files)" />
@@ -729,7 +729,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- [创建题目/编辑] -->
-    <el-dialog v-model="questionDialogVisible" :title="editingQId ? '编辑题目' : ui.label('[创建题目]')" width="560px">
+    <el-dialog v-model="questionDialogVisible" :title="editingQId ? '编辑题目' : ui.label('[创建题目]')" width="min(94vw, 560px)">
       <el-form label-position="top">
         <el-form-item label="题目从属课程">
           <el-select v-model="qForm.courseId" style="width: 100%">
@@ -757,7 +757,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 题目预览 -->
-    <el-dialog v-model="previewDialogVisible" title="题目预览" width="480px">
+    <el-dialog v-model="previewDialogVisible" title="题目预览" width="min(94vw, 480px)">
       <div v-if="previewItem">
         <p><strong>题型：</strong>{{ previewItem.questionType }} ｜ <strong>从属：</strong>{{ previewItem.courseName }}</p>
         <p style="margin: 10px 0"><strong>题干：</strong>{{ previewItem.stem }}</p>
@@ -768,7 +768,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 组卷弹窗 -->
-    <el-dialog v-model="examDialogVisible" title="组卷发布考试" width="560px">
+    <el-dialog v-model="examDialogVisible" title="组卷发布考试" width="min(94vw, 560px)">
       <el-form label-position="top">
         <el-form-item label="所属课程">
           <el-select v-model="examForm.courseId" style="width: 100%">
@@ -798,7 +798,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 试卷批阅弹窗 -->
-    <el-dialog v-model="gradeExamVisible" :title="ui.label('[试卷批阅]')" width="480px">
+    <el-dialog v-model="gradeExamVisible" :title="ui.label('[试卷批阅]')" width="min(94vw, 480px)">
       <div v-if="activeRecord">
         <p><strong>学生：</strong>{{ activeRecord.studentName }} ｜ <strong>客观题自动判分：</strong>{{ activeRecord.objectiveScore }} 分</p>
         <div style="background: #f8fafc; padding: 10px; border-radius: 6px; margin-bottom: 12px; font-size: 13px">
@@ -817,7 +817,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 预约反馈处理弹窗 -->
-    <el-dialog v-model="apptEditVisible" :title="ui.label('处理[预约反馈]', '处理预约反馈')" width="460px">
+    <el-dialog v-model="apptEditVisible" :title="ui.label('处理[预约反馈]', '处理预约反馈')" width="min(94vw, 460px)">
       <el-form label-position="top">
         <el-form-item label="预约状态">
           <el-select v-model="apptForm.status" style="width: 100%">
@@ -836,7 +836,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- 章节与直播状态管理弹窗 -->
-    <el-dialog v-model="taskDialogVisible" :title="`章节与直播状态管理 - ${currentTaskCourse?.title || ''}`" width="760px">
+    <el-dialog v-model="taskDialogVisible" :title="`章节与直播状态管理 - ${currentTaskCourse?.title || ''}`" width="min(94vw, 760px)">
       <div class="subtle-box" style="margin-bottom: 12px">
         <el-row :gutter="8">
           <el-col :span="8"><el-input v-model="newTaskForm.chapterTitle" placeholder="章标题" size="small" /></el-col>
@@ -876,7 +876,7 @@ async function saveAppt() {
     </el-dialog>
 
     <!-- Canvas 文字批注弹窗（替代浏览器原生 prompt） -->
-    <el-dialog v-model="textAnnoDialog" title="输入画布文字批注" width="400px">
+    <el-dialog v-model="textAnnoDialog" title="输入画布文字批注" width="min(94vw, 400px)">
       <el-input v-model="textAnnoInput" placeholder="请输入要标注在画布上的修改说明..." @keyup.enter="confirmTextAnnotation" />
       <template #footer>
         <el-button @click="textAnnoDialog = false">取消</el-button>

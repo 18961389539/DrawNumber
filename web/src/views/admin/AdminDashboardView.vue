@@ -484,7 +484,7 @@ async function exportOpsExcel() {
     </div>
 
     <!-- [添加新学生] -->
-    <el-dialog v-model="addStuVisible" :title="ui.label('[添加新学生]')" width="460px">
+    <el-dialog v-model="addStuVisible" :title="ui.label('[添加新学生]')" width="min(94vw, 460px)">
       <el-form label-position="top">
         <el-form-item label="邮箱地址"><el-input v-model="addStuForm.email" placeholder="例如 stu@school.edu.cn" /></el-form-item>
         <el-form-item label="学生名"><el-input v-model="addStuForm.displayName" /></el-form-item>
@@ -510,7 +510,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [批量导入] -->
-    <el-dialog v-model="importVisible" :title="ui.label('[批量导入] Excel 学生信息', 'Excel 批量导入学生信息')" width="520px">
+    <el-dialog v-model="importVisible" :title="ui.label('[批量导入] Excel 学生信息', 'Excel 批量导入学生信息')" width="min(94vw, 520px)">
       <div style="margin-bottom: 12px">
         <el-button size="small" type="primary" plain @click="downloadTemplate">下载标准 Excel 实例模板与说明</el-button>
       </div>
@@ -535,7 +535,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [修改密码] -->
-    <el-dialog v-model="resetPwdVisible" :title="`${ui.label('[修改密码]')} - ${resetTarget?.displayName || ''}`" width="400px">
+    <el-dialog v-model="resetPwdVisible" :title="`${ui.label('[修改密码]')} - ${resetTarget?.displayName || ''}`" width="min(94vw, 400px)">
       <el-input v-model="newPassword" type="password" show-password placeholder="请输入重置后的新密码" />
       <template #footer>
         <el-button @click="resetPwdVisible = false">取消</el-button>

@@ -92,6 +92,9 @@ body {
   .section-card {
     padding: 14px;
   }
+  .el-dialog {
+    max-width: 94vw !important;
+  }
 }
 
 @media print {

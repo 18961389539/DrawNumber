@@ -383,7 +383,7 @@ const stuSummary = computed(() => ({
 
     <WorkCompareDialog v-model="compareVisible" :work="compareWork" />
 
-    <el-dialog v-model="examDialog" :title="activePaper?.exam?.title || '在线考试'" width="680px">
+    <el-dialog v-model="examDialog" :title="activePaper?.exam?.title || '在线考试'" width="min(94vw, 680px)">
       <div v-if="activePaper">
         <div v-for="(q, idx) in activePaper.questions" :key="q.id" style="margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color)">
           <div style="font-weight: 600; margin-bottom: 8px">{{ Number(idx) + 1 }}. [{{ q.questionType }}] {{ q.stem }}</div>

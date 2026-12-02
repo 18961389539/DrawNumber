@@ -248,7 +248,7 @@ function printReport() {
       </el-table>
     </div>
 
-    <el-dialog v-model="weightsDialog" title="调整五维评估权重（%）" width="420px">
+    <el-dialog v-model="weightsDialog" title="调整五维评估权重（%）" width="min(94vw, 420px)">
       <el-form label-width="120px">
         <el-form-item label="学习过程"><el-input-number v-model="weightForm.process" :min="0" :max="100" /></el-form-item>
         <el-form-item label="任务完成度"><el-input-number v-model="weightForm.task" :min="0" :max="100" /></el-form-item>
