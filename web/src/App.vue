@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Menu as MenuIcon, Cellphone, Monitor, User, DataAnalysis, EditPen, Platform, HomeFilled, Sunny, Moon } from '@element-plus/icons-vue'
+import { Menu as MenuIcon, Cellphone, Monitor, User, DataAnalysis, Platform, HomeFilled, Sunny, Moon } from '@element-plus/icons-vue'
 import { useAuthStore } from './stores/auth'
 import { useUiStore } from './stores/ui'
 
@@ -32,7 +32,7 @@ function handleLogout() {
     <header class="top-nav no-print">
       <div class="nav-inner">
         <div class="brand" title="XP-Pen Deco Pro MW Gen2 · 9门课程 · 36套实训工程" @click="go('/')">
-          <el-icon :size="22" color="#3b82f6"><EditPen /></el-icon>
+          <img src="/favicon.svg" alt="数字绘画实训平台" style="width: 26px; height: 26px; display: block" />
           <span class="brand-title">数字绘画实训平台</span>
         </div>
 
