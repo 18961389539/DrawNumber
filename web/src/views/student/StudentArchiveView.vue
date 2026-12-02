@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import * as echarts from 'echarts'
+import echarts from '../../utils/echarts'
 import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
