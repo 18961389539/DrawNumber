@@ -7,7 +7,7 @@ namespace DigitalPainting.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Roles = "admin")]
 public class AnalyticsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -63,9 +63,12 @@ public class AnalyticsController : ControllerBase
         // Personal & Department duration rankings
         var students = await _db.Users.Where(u => u.Role == "student").ToListAsync();
         var depts = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name);
-        var heartbeats = await _db.StudyHeartbeats.ToListAsync();
 
-        var userSeconds = heartbeats.GroupBy(h => h.UserId).ToDictionary(g => g.Key, g => g.Sum(x => x.DeltaSeconds));
+        // 聚合下推到数据库，避免心跳量增长后把全部明细加载进内存。
+        var userSeconds = await _db.StudyHeartbeats
+            .GroupBy(h => h.UserId)
+            .Select(g => new { UserId = g.Key, Seconds = g.Sum(x => x.DeltaSeconds) })
+            .ToDictionaryAsync(x => x.UserId, x => x.Seconds);
         var personalRanking = students.Select(s => new
         {
             userId = s.Id,

@@ -16,11 +16,13 @@ public class LearningController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly AccessScopeService _scope;
 
-    public LearningController(AppDbContext db, IWebHostEnvironment env)
+    public LearningController(AppDbContext db, IWebHostEnvironment env, AccessScopeService scope)
     {
         _db = db;
         _env = env;
+        _scope = scope;
     }
 
     public record HeartbeatReq(int CourseId, int TaskId, int DeltaSeconds, int LastPositionSeconds, bool MarkCompleted, string? DeviceType);
@@ -34,15 +36,58 @@ public class LearningController : ControllerBase
     public async Task<IActionResult> MyCourses()
     {
         var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var members = await _db.CourseMembers.Where(m => m.UserId == uid).ToListAsync();
+        var members = await _db.CourseMembers
+            .Where(m => m.UserId == uid && (m.IsEnrolled || m.IsFavorite || m.ProgressPercent > 0))
+            .ToListAsync();
         var courseIds = members.Select(m => m.CourseId).ToList();
         var courses = await _db.Courses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        var tasks = await _db.ChapterTasks
+            .Where(t => courseIds.Contains(t.CourseId))
+            .OrderBy(t => t.SortOrder)
+            .ThenBy(t => t.Id)
+            .ToListAsync();
+        var tasksByCourse = tasks
+            .GroupBy(t => t.CourseId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(t => t.SortOrder).ThenBy(t => t.Id).ToList());
+        var lastHeartbeat = await _db.StudyHeartbeats
+            .Where(h => h.UserId == uid)
+            .OrderByDescending(h => h.RecordedAt)
+            .FirstOrDefaultAsync();
+        var submittedTaskIds = await _db.Homeworks
+            .Where(h => h.UserId == uid)
+            .Select(h => h.TaskId)
+            .Distinct()
+            .ToListAsync();
+        var submittedTaskSet = submittedTaskIds.ToHashSet();
+
+        DateTime SortKey(EduCourseMember m) =>
+            lastHeartbeat != null && lastHeartbeat.CourseId == m.CourseId ? lastHeartbeat.RecordedAt : m.UpdatedAt;
 
         var items = members
             .Where(m => courses.ContainsKey(m.CourseId))
+            .OrderByDescending(m => m.ProgressPercent < 100)
+            .ThenByDescending(SortKey)
             .Select(m =>
             {
                 var c = courses[m.CourseId];
+                var courseTasks = tasksByCourse.GetValueOrDefault(c.Id) ?? [];
+                var completedIds = JsonSerializer.Deserialize<List<int>>(m.CompletedTaskIdsJson) ?? [];
+                var completedSet = completedIds.ToHashSet();
+                var nextTask = courseTasks.FirstOrDefault(t => !completedSet.Contains(t.Id));
+                var pendingHomeworkTasks = courseTasks
+                    .Where(t => t.TaskType == "homework"
+                        && !completedSet.Contains(t.Id)
+                        && !submittedTaskSet.Contains(t.Id))
+                    .ToList();
+                var isLastCourse = lastHeartbeat != null && lastHeartbeat.CourseId == c.Id;
+                var lastTask = isLastCourse
+                    ? courseTasks.FirstOrDefault(t => t.Id == lastHeartbeat!.TaskId)
+                    : null;
+                var lastTaskIncomplete = lastTask != null && !completedSet.Contains(lastTask.Id);
+                var continueTask = lastTaskIncomplete ? lastTask : nextTask;
+                var continueMode = lastTaskIncomplete ? "resume" : nextTask != null ? "next" : "done";
+                var firstHomework = pendingHomeworkTasks.FirstOrDefault();
+
                 return new
                 {
                     c.Id,
@@ -53,12 +98,30 @@ public class LearningController : ControllerBase
                     c.TeachingPlanName,
                     c.CoverUrl,
                     c.RequiredHours,
+                    m.IsEnrolled,
                     m.IsFavorite,
                     m.ProgressPercent,
                     m.JoinedAt,
-                    m.UpdatedAt
+                    m.UpdatedAt,
+                    totalTaskCount = courseTasks.Count,
+                    completedTaskCount = courseTasks.Count(t => completedSet.Contains(t.Id)),
+                    nextTaskId = nextTask?.Id,
+                    nextTaskTitle = nextTask?.TaskTitle,
+                    nextTaskChapterTitle = nextTask?.ChapterTitle,
+                    nextTaskSectionTitle = nextTask?.SectionTitle,
+                    continueTaskId = continueTask?.Id,
+                    continueTaskTitle = continueTask?.TaskTitle,
+                    continueTaskChapterTitle = continueTask?.ChapterTitle,
+                    continueTaskSectionTitle = continueTask?.SectionTitle,
+                    continueMode,
+                    lastPositionSeconds = lastTaskIncomplete ? lastHeartbeat!.LastPositionSeconds : 0,
+                    lastStudiedAt = isLastCourse ? lastHeartbeat!.RecordedAt : (DateTime?)null,
+                    pendingHomeworkCount = pendingHomeworkTasks.Count,
+                    nextHomeworkTaskId = firstHomework?.Id,
+                    nextHomeworkTaskTitle = firstHomework?.TaskTitle
                 };
-            }).OrderByDescending(x => x.UpdatedAt);
+            })
+            .ToList();
 
         return Ok(items);
     }
@@ -71,6 +134,12 @@ public class LearningController : ControllerBase
         var task = await _db.ChapterTasks.FindAsync(taskId);
         if (task == null) return NotFound();
         var course = await _db.Courses.FindAsync(task.CourseId);
+        if (course == null) return NotFound();
+
+        var canPreviewDraft = User.IsInRole("admin") ||
+            (User.IsInRole("teacher") && course.TeacherId == AccessScopeService.GetUserId(User));
+        if (!course.IsPublished && !canPreviewDraft) return NotFound(new { message = "课程不存在" });
+
         var allTasks = await _db.ChapterTasks.Where(t => t.CourseId == task.CourseId).OrderBy(t => t.SortOrder).ToListAsync();
         var users = await _db.Users.ToDictionaryAsync(u => u.Id, u => u.DisplayName);
 
@@ -111,7 +180,7 @@ public class LearningController : ControllerBase
 
         return Ok(new
         {
-            course = new { course?.Id, course?.Code, course?.Title, course?.TeachingPlanName },
+            course = new { course.Id, course.Code, course.Title, course.TeachingPlanName },
             task,
             tasks = allTasks.Select(t => new
             {
@@ -160,10 +229,13 @@ public class LearningController : ControllerBase
     [HttpPost("heartbeat")]
     public async Task<IActionResult> Heartbeat([FromBody] HeartbeatReq req)
     {
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var uid = AccessScopeService.GetUserId(User);
         var user = await _db.Users.FindAsync(uid);
         var course = await _db.Courses.FindAsync(req.CourseId);
         if (course == null) return NotFound();
+        var task = await _db.ChapterTasks.FindAsync(req.TaskId);
+        if (task == null || task.CourseId != req.CourseId)
+            return BadRequest(new { message = "学习任务与课程不匹配" });
 
         var delta = Math.Clamp(req.DeltaSeconds, 1, 300);
         _db.StudyHeartbeats.Add(new EduStudyHeartbeat
@@ -180,7 +252,8 @@ public class LearningController : ControllerBase
         var member = await _db.CourseMembers.FirstOrDefaultAsync(m => m.CourseId == req.CourseId && m.UserId == uid);
         if (member == null)
         {
-            member = new EduCourseMember { CourseId = req.CourseId, UserId = uid, IsEnrolled = true };
+            // 观看和做任务不要求选课；下载权限仍由 IsEnrolled 单独控制。
+            member = new EduCourseMember { CourseId = req.CourseId, UserId = uid, IsEnrolled = false };
             _db.CourseMembers.Add(member);
             _db.StudentActivities.Add(new EduStudentActivity
             {
@@ -225,7 +298,10 @@ public class LearningController : ControllerBase
     public async Task<IActionResult> CreateQuestion([FromForm] int courseId, [FromForm] int taskId, [FromForm] string title, [FromForm] string content, [FromForm] IFormFile? attachment)
     {
         if (string.IsNullOrWhiteSpace(title)) return BadRequest(new { message = "问题标题不能为空" });
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var uid = AccessScopeService.GetUserId(User);
+        var task = await _db.ChapterTasks.FindAsync(taskId);
+        if (task == null || task.CourseId != courseId)
+            return BadRequest(new { message = "学习任务与课程不匹配" });
 
         var attachName = "";
         var attachUrl = "";
@@ -265,7 +341,8 @@ public class LearningController : ControllerBase
     {
         var q = await _db.TaskQuestions.FindAsync(qId);
         if (q == null) return NotFound();
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (!await _scope.CanManageCourseAsync(User, q.CourseId)) return Forbid();
+        var uid = AccessScopeService.GetUserId(User);
         q.ReplyContent = req.ReplyContent;
         q.RepliedBy = uid;
         q.RepliedAt = DateTime.UtcNow;
@@ -284,7 +361,11 @@ public class LearningController : ControllerBase
     public async Task<IActionResult> SaveNote([FromBody] NoteReq req)
     {
         if (string.IsNullOrWhiteSpace(req.Content)) return BadRequest(new { message = "笔记内容不能为空" });
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var uid = AccessScopeService.GetUserId(User);
+        var task = await _db.ChapterTasks.FindAsync(req.TaskId);
+        if (task == null || task.CourseId != req.CourseId)
+            return BadRequest(new { message = "学习任务与课程不匹配" });
+
         var note = new EduTaskNote
         {
             CourseId = req.CourseId,

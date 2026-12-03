@@ -5,12 +5,13 @@ using System.Text.Json;
 using DigitalPainting.Api.Models;
 using DigitalPainting.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace DigitalPainting.Api.Data;
 
 public static class DbSeeder
 {
-    public static async Task SeedAsync(AppDbContext db, string storageRoot)
+    public static void EnsureStorage(string storageRoot)
     {
         Directory.CreateDirectory(Path.Combine(storageRoot, "packs"));
         Directory.CreateDirectory(Path.Combine(storageRoot, "avatars"));
@@ -19,6 +20,52 @@ public static class DbSeeder
         Directory.CreateDirectory(Path.Combine(storageRoot, "templates"));
 
         ExcelService.EnsureStudentTemplate(Path.Combine(storageRoot, "templates", "student_import_template.xlsx"));
+    }
+
+    // 正式环境禁用演示数据时，空库通过显式配置引导首个管理员账号。
+    public static async Task EnsureAdminAsync(AppDbContext db, IConfiguration config)
+    {
+        if (await db.Users.AnyAsync()) return;
+
+        var username = string.IsNullOrWhiteSpace(config["Bootstrap:AdminUsername"])
+            ? "admin"
+            : config["Bootstrap:AdminUsername"]!.Trim();
+        var password = config["Bootstrap:AdminPassword"];
+
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+        {
+            throw new InvalidOperationException(
+                "数据库为空且未配置首个管理员。请设置 Bootstrap:AdminPassword（至少 8 位），" +
+                "可选设置 Bootstrap:AdminUsername、Bootstrap:AdminEmail。");
+        }
+
+        var dept = await db.Departments.OrderBy(d => d.Id).FirstOrDefaultAsync();
+        if (dept == null)
+        {
+            dept = new SysDepartment { Name = "默认学院", Code = "DEFAULT" };
+            db.Departments.Add(dept);
+            await db.SaveChangesAsync();
+        }
+
+        db.Users.Add(new SysUser
+        {
+            Username = username,
+            Email = string.IsNullOrWhiteSpace(config["Bootstrap:AdminEmail"])
+                ? $"{username}@localhost"
+                : config["Bootstrap:AdminEmail"]!.Trim(),
+            DisplayName = "系统管理员",
+            Role = "admin",
+            StudentPermission = "系统管理权限",
+            DepartmentId = dept.Id,
+            PasswordHash = PasswordHelper.Hash(password),
+            Bio = "由启动配置初始化，请登录后立即修改密码"
+        });
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedAsync(AppDbContext db, string storageRoot)
+    {
+        EnsureStorage(storageRoot);
 
         if (await db.Users.AnyAsync()) return;
 
@@ -163,6 +210,7 @@ public static class DbSeeder
                         FileSizeBytes = size,
                         Sha256Hash = sha,
                         StoragePath = relPath,
+                        AcceptanceStatus = "模拟资源",
                         UploadedBy = c.TeacherId
                     });
                     packSeq++;
@@ -181,6 +229,7 @@ public static class DbSeeder
                     FileSizeBytes = EnsureTextDoc(Path.Combine(storageRoot, "packs", $"{c.Code}_实训任务书.txt"), c.Title, c.Description),
                     Sha256Hash = "doc-verified",
                     StoragePath = Path.Combine("packs", $"{c.Code}_实训任务书.txt"),
+                    AcceptanceStatus = "模拟资源",
                     UploadedBy = c.TeacherId
                 });
             }

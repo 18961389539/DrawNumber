@@ -12,6 +12,8 @@ server/wwwroot/
 
 # Local SQLite database & runtime generated storage
 server/Data/platform.db*
+server/Data/design-time.db*
+backups/
 server/Storage/packs/
 server/Storage/templates/
 server/Storage/avatars/

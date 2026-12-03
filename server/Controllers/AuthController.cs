@@ -15,28 +15,41 @@ public class AuthController : ControllerBase
     private readonly AppDbContext _db;
     private readonly JwtService _jwt;
     private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
     private static readonly string[] AllowedAvatarExts = [".jpg", ".jpeg", ".gif", ".png"];
 
-    public AuthController(AppDbContext db, JwtService jwt, IWebHostEnvironment env)
+    public AuthController(AppDbContext db, JwtService jwt, IWebHostEnvironment env, IConfiguration config)
     {
         _db = db;
         _jwt = jwt;
         _env = env;
+        _config = config;
     }
 
     public record LoginReq(string Account, string Password);
     public record RegisterReq(string Username, string Email, string Password, string DisplayName, int? DepartmentId);
     public record UpdateProfileReq(string DisplayName, string Bio, int? DepartmentId);
+    public record ChangePasswordReq(string CurrentPassword, string NewPassword);
 
     [HttpGet("demo-accounts")]
     public IActionResult DemoAccounts()
     {
+        var demoEnabled = _config.GetValue<bool?>("Seed:DemoData") ?? _env.IsDevelopment();
+        if (!demoEnabled) return NotFound(new { message = "演示账号未启用" });
+
         return Ok(new[]
         {
             new { role = "student", label = "学生端演示（陈浩然）", account = "student1", password = "Student123!" },
             new { role = "teacher", label = "教师端演示（张明远老师）", account = "teacher1", password = "Teacher123!" },
             new { role = "admin", label = "管理员后台演示", account = "admin", password = "Admin123!" }
         });
+    }
+
+    [HttpGet("departments")]
+    public async Task<IActionResult> Departments()
+    {
+        var depts = await _db.Departments.OrderBy(d => d.Id).Select(d => new { d.Id, d.Name }).ToListAsync();
+        return Ok(depts);
     }
 
     [HttpPost("login")]
@@ -180,6 +193,26 @@ public class AuthController : ControllerBase
 
         await _db.SaveChangesAsync();
         return Ok(new { message = "个人主页信息已更新", user.DisplayName, user.Bio, user.DepartmentId });
+    }
+
+    [Authorize]
+    [HttpPost("password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordReq req)
+    {
+        if (string.IsNullOrWhiteSpace(req.CurrentPassword) || string.IsNullOrWhiteSpace(req.NewPassword))
+            return BadRequest(new { message = "请输入当前密码和新密码" });
+        if (req.NewPassword.Trim().Length < 6)
+            return BadRequest(new { message = "新密码至少 6 位" });
+
+        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var user = await _db.Users.FindAsync(uid);
+        if (user == null) return NotFound();
+        if (!PasswordHelper.Verify(req.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { message = "当前密码不正确" });
+
+        user.PasswordHash = PasswordHelper.Hash(req.NewPassword.Trim());
+        await _db.SaveChangesAsync();
+        return Ok(new { message = "密码已更新" });
     }
 
     [Authorize]

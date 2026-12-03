@@ -31,6 +31,7 @@ public class AppDbContext : DbContext
     public DbSet<EduHomework> Homeworks => Set<EduHomework>();
     public DbSet<EduFeedbackAppointment> FeedbackAppointments => Set<EduFeedbackAppointment>();
     public DbSet<EduStudentEvaluation> StudentEvaluations => Set<EduStudentEvaluation>();
+    public DbSet<EduEvaluationWeightConfig> EvaluationWeightConfigs => Set<EduEvaluationWeightConfig>();
     public DbSet<StatDailyMetric> DailyMetrics => Set<StatDailyMetric>();
     public DbSet<HardwareDeviceSim> HardwareDevices => Set<HardwareDeviceSim>();
 
@@ -41,6 +42,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<EduCourse>().HasIndex(c => c.Code).IsUnique();
         modelBuilder.Entity<StatDailyMetric>().HasIndex(s => s.StatDate).IsUnique();
         modelBuilder.Entity<EduCourseMember>().HasIndex(m => new { m.CourseId, m.UserId }).IsUnique();
+        modelBuilder.Entity<EduStudyHeartbeat>().HasIndex(h => h.UserId);
         modelBuilder.Entity<EduExamRecord>().HasIndex(r => new { r.ExamId, r.UserId }).IsUnique();
         modelBuilder.Entity<EduStudentEvaluation>().HasIndex(e => e.UserId).IsUnique();
     }

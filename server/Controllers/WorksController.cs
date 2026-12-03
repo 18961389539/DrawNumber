@@ -14,11 +14,13 @@ public class WorksController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _env;
+    private readonly AccessScopeService _scope;
 
-    public WorksController(AppDbContext db, IWebHostEnvironment env)
+    public WorksController(AppDbContext db, IWebHostEnvironment env, AccessScopeService scope)
     {
         _db = db;
         _env = env;
+        _scope = scope;
     }
 
     public record FeedbackReq(double Score, string TeacherFeedback, string Status, string? AnnotationImageDataUrl, string? AnnotationNotesJson);
@@ -29,8 +31,8 @@ public class WorksController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] string? submissionType, [FromQuery] string? status, [FromQuery] int? courseId, [FromQuery] bool? mineOnly)
     {
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var query = _db.Homeworks.AsQueryable();
+        var uid = AccessScopeService.GetUserId(User);
+        var query = _scope.ApplyHomeworkScope(User, _db.Homeworks.AsQueryable());
 
         if (mineOnly == true) query = query.Where(h => h.UserId == uid);
         if (!string.IsNullOrWhiteSpace(submissionType)) query = query.Where(h => h.SubmissionType == submissionType);
@@ -40,7 +42,11 @@ public class WorksController : ControllerBase
         var list = await query.OrderByDescending(h => h.SubmittedAt).ToListAsync();
         var users = await _db.Users.ToDictionaryAsync(u => u.Id, u => u.DisplayName);
         var courses = await _db.Courses.ToDictionaryAsync(c => c.Id, c => c.Title);
-        var appts = await _db.FeedbackAppointments.OrderByDescending(a => a.CreatedAt).ToListAsync();
+        var visibleHomeworkIds = list.Select(h => h.Id).ToList();
+        var appts = await _db.FeedbackAppointments
+            .Where(a => visibleHomeworkIds.Contains(a.HomeworkId))
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
 
         return Ok(list.Select(h => new
         {
@@ -82,7 +88,12 @@ public class WorksController : ControllerBase
     public async Task<IActionResult> Submit([FromForm] int courseId, [FromForm] int taskId, [FromForm] string submissionType, [FromForm] string title, [FromForm] string? description, [FromForm] string? previewDataUrl, [FromForm] IFormFile? file)
     {
         if (string.IsNullOrWhiteSpace(title)) return BadRequest(new { message = "作品/作业标题不能为空" });
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var uid = AccessScopeService.GetUserId(User);
+
+        var courseExists = await _db.Courses.AnyAsync(c => c.Id == courseId);
+        if (!courseExists) return NotFound(new { message = "课程不存在" });
+        var taskMatchesCourse = await _db.ChapterTasks.AnyAsync(t => t.Id == taskId && t.CourseId == courseId);
+        if (!taskMatchesCourse) return BadRequest(new { message = "学习任务与课程不匹配" });
 
         var fileName = "submission_sample.png";
         var fileUrl = "";
@@ -134,7 +145,8 @@ public class WorksController : ControllerBase
     {
         var hw = await _db.Homeworks.FindAsync(id);
         if (hw == null) return NotFound();
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (!await _scope.CanReviewHomeworkAsync(User, hw)) return Forbid();
+        var uid = AccessScopeService.GetUserId(User);
 
         hw.Score = req.Score;
         hw.TeacherFeedback = req.TeacherFeedback;
@@ -156,10 +168,8 @@ public class WorksController : ControllerBase
     [HttpGet("appointments")]
     public async Task<IActionResult> ListAppointments()
     {
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var role = User.FindFirstValue(ClaimTypes.Role);
-        var query = _db.FeedbackAppointments.AsQueryable();
-        if (role == "student") query = query.Where(a => a.StudentId == uid);
+        var uid = AccessScopeService.GetUserId(User);
+        var query = _scope.ApplyAppointmentScope(User, _db.FeedbackAppointments.AsQueryable());
 
         var list = await query.OrderByDescending(a => a.CreatedAt).ToListAsync();
         var users = await _db.Users.ToDictionaryAsync(u => u.Id, u => u.DisplayName);
@@ -190,7 +200,8 @@ public class WorksController : ControllerBase
     {
         var hw = await _db.Homeworks.FindAsync(id);
         if (hw == null) return NotFound();
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var uid = AccessScopeService.GetUserId(User);
+        if (!User.IsInRole("admin") && hw.UserId != uid) return Forbid();
 
         var appt = new EduFeedbackAppointment
         {
@@ -212,7 +223,8 @@ public class WorksController : ControllerBase
     {
         var appt = await _db.FeedbackAppointments.FindAsync(apptId);
         if (appt == null) return NotFound();
-        var uid = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (!await _scope.CanManageCourseAsync(User, appt.CourseId)) return Forbid();
+        var uid = AccessScopeService.GetUserId(User);
         appt.TeacherId = uid;
         appt.Status = req.Status;
         appt.FeedbackConclusion = req.FeedbackConclusion;

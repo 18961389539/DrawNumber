@@ -78,19 +78,33 @@ public class AdminController : ControllerBase
     }
 
     [HttpGet("students")]
-    public async Task<IActionResult> ListStudents([FromQuery] string? keyword)
+    public async Task<IActionResult> ListStudents(
+        [FromQuery] string? keyword,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         var query = _db.Users.Where(u => u.Role == "student");
         if (!string.IsNullOrWhiteSpace(keyword))
             query = query.Where(u => u.DisplayName.Contains(keyword) || u.Email.Contains(keyword) || u.Username.Contains(keyword));
 
-        var list = await query.OrderByDescending(u => u.Id).ToListAsync();
+        var total = await query.CountAsync();
+        var list = await query
+            .OrderByDescending(u => u.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         var depts = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name);
         var allDepts = await _db.Departments.ToListAsync();
 
         return Ok(new
         {
             departments = allDepts,
+            total,
+            page,
+            pageSize,
             students = list.Select(u => new
             {
                 u.Id,

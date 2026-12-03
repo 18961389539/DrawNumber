@@ -20,7 +20,9 @@ public class CustomWebAppFactory : WebApplicationFactory<Program>, IDisposable
         {
             cfg.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["DatabasePath"] = _tempDb
+                ["DatabasePath"] = _tempDb,
+                ["Seed:DemoData"] = "true",
+                ["Jwt:Secret"] = "IntegrationTest_DigitalPainting_Jwt_Secret_2026_AtLeast32!"
             });
         });
     }
@@ -32,6 +34,7 @@ public class CustomWebAppFactory : WebApplicationFactory<Program>, IDisposable
     }
 }
 
+[Collection("ApiIntegration")]
 public class ApiIntegrationTests : IClassFixture<CustomWebAppFactory>
 {
     private readonly CustomWebAppFactory _factory;

@@ -11,7 +11,10 @@ public class JwtService
     private readonly string _secret;
     public JwtService(IConfiguration config)
     {
-        _secret = config["Jwt:Secret"] ?? "DigitalPaintingPlatform_SuperSecretKey_2026_32BytesMin!";
+        _secret = config["Jwt:Secret"]
+            ?? throw new InvalidOperationException("缺少 Jwt:Secret 配置，无法签发访问令牌。");
+        if (Encoding.UTF8.GetByteCount(_secret) < 32)
+            throw new InvalidOperationException("Jwt:Secret 长度不足 32 字节，请配置更长的签发密钥。");
     }
 
     public SymmetricSecurityKey GetKey() => new(Encoding.UTF8.GetBytes(_secret));

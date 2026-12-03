@@ -107,6 +107,7 @@ public class EduResourceFile
     public long FileSizeBytes { get; set; }
     [MaxLength(128)] public string Sha256Hash { get; set; } = "";
     [MaxLength(400)] public string StoragePath { get; set; } = "";
+    [MaxLength(20)] public string AcceptanceStatus { get; set; } = "待验收"; // 待验收, 模拟资源, 正式资源, 已验收
     public int UploadedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -263,9 +264,16 @@ public class EduExamRecord
     public double SubjectiveScore { get; set; }
     public double TotalScore { get; set; }
     public string TeacherComment { get; set; } = "";
+    public DateTime? StartedAt { get; set; }
+    public DateTime? DeadlineAt { get; set; }
+    public DateTime? RetakeOpenUntil { get; set; }
     public DateTime? SubmittedAt { get; set; }
+    public bool SubmittedLate { get; set; }
     public DateTime? GradedAt { get; set; }
     public int? GradedBy { get; set; }
+    public int ResetCount { get; set; }
+    public DateTime? LastResetAt { get; set; }
+    public int? ResetBy { get; set; }
 }
 
 public class EduHomework
@@ -304,6 +312,18 @@ public class EduFeedbackAppointment
     public string FeedbackConclusion { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
+}
+
+public class EduEvaluationWeightConfig
+{
+    public int Id { get; set; }
+    public double Process { get; set; } = 20;
+    public double Task { get; set; } = 20;
+    public double Exam { get; set; } = 20;
+    public double Homework { get; set; } = 30;
+    public double Attendance { get; set; } = 10;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public int? UpdatedBy { get; set; }
 }
 
 public class EduStudentEvaluation

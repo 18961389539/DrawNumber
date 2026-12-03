@@ -41,6 +41,20 @@ public class PortalController : ControllerBase
             .Take(10)
             .ToListAsync();
 
+        var publishedCourseIds = courses.Select(c => c.Id).ToList();
+        var recentWorks = await _db.Homeworks
+            .Where(h => h.Status == "graded"
+                && h.PreviewImageUrl != ""
+                && publishedCourseIds.Contains(h.CourseId))
+            .OrderByDescending(h => h.GradedAt ?? h.SubmittedAt)
+            .Take(6)
+            .ToListAsync();
+        var workUserIds = recentWorks.Select(w => w.UserId).Distinct().ToList();
+        var workUsers = await _db.Users
+            .Where(u => workUserIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+        var courseTitles = courses.ToDictionary(c => c.Id, c => c.Title);
+
         var totalResources = await _db.ResourceFiles.CountAsync(r => r.FileCategory == "project_pack");
         var totalStudents = await _db.Users.CountAsync(u => u.Role == "student");
         var totalHours = courses.Sum(c => c.RequiredHours);
@@ -69,7 +83,17 @@ public class PortalController : ControllerBase
                 projectPackCount = resourceCounts.GetValueOrDefault(c.Id, 0)
             }),
             notices,
-            activities
+            activities,
+            recentWorks = recentWorks.Select(w => new
+            {
+                w.Id,
+                w.Title,
+                w.SubmissionType,
+                w.PreviewImageUrl,
+                studentName = workUsers.GetValueOrDefault(w.UserId, "学员"),
+                courseTitle = courseTitles.GetValueOrDefault(w.CourseId, "实训课程"),
+                w.GradedAt
+            })
         });
     }
 
