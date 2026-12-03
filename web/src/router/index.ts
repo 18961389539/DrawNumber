@@ -12,10 +12,11 @@ const router = createRouter({
     { path: '/courses/:id', name: 'course-detail', component: () => import('../views/learning/CourseDetailView.vue') },
     { path: '/study/:taskId', name: 'task-study', component: () => import('../views/learning/TaskStudyView.vue'), meta: { requiresAuth: true } },
     { path: '/student', name: 'student', component: () => import('../views/student/StudentCenterView.vue'), meta: { requiresAuth: true } },
+    { path: '/exams/:examId', name: 'exam-take', component: () => import('../views/student/ExamTakeView.vue'), meta: { requiresAuth: true } },
     { path: '/archive/:userId?', name: 'archive', component: () => import('../views/student/StudentArchiveView.vue'), meta: { requiresAuth: true } },
     { path: '/teacher', name: 'teacher', component: () => import('../views/teacher/TeacherWorkspaceView.vue'), meta: { requiresAuth: true, roles: ['teacher', 'admin'] } },
     { path: '/admin', name: 'admin', component: () => import('../views/admin/AdminDashboardView.vue'), meta: { requiresAuth: true, roles: ['admin', 'teacher'] } },
-    { path: '/compliance', name: 'compliance', component: () => import('../views/compliance/HardwareAndComplianceView.vue') },
+    { path: '/compliance', name: 'compliance', component: () => import('../views/compliance/HardwareAndComplianceView.vue'), meta: { requiresAuth: true, roles: ['teacher', 'admin'] } },
   ],
 })
 

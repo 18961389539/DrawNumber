@@ -2,7 +2,7 @@
 import { useUiStore } from '../stores/ui'
 
 defineProps<{
-  label: string
+  label?: string
   spec: string
 }>()
 
@@ -10,8 +10,8 @@ const ui = useUiStore()
 </script>
 
 <template>
-  <span class="spec-wrap">
-    <span>{{ label }}</span>
+  <span v-if="label || ui.specBadgeMode" class="spec-wrap">
+    <span v-if="label">{{ label }}</span>
     <el-tag v-if="ui.specBadgeMode" size="small" type="info" effect="plain" class="spec-pill">{{ spec }}</el-tag>
   </span>
 </template>
@@ -21,6 +21,7 @@ const ui = useUiStore()
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  vertical-align: middle;
 }
 .spec-pill {
   font-size: 11px;

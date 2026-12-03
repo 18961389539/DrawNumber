@@ -53,6 +53,24 @@ html.studio-dark {
   box-sizing: border-box;
 }
 
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 body {
   margin: 0;
   font-family: 'Microsoft YaHei', 'PingFang SC', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -91,7 +109,7 @@ body {
 
 @media (max-width: 768px) {
   .page-container {
-    padding: 12px 10px 76px;
+    padding: 12px 10px calc(76px + env(safe-area-inset-bottom));
   }
   .section-card {
     padding: 14px;
@@ -108,6 +126,88 @@ body {
     gap: 10px;
   }
 }
+
+/* 统一标签对比度：浅色模式下提高文字与边框的辨识度 */
+.el-tag.el-tag--primary:not(.el-tag--dark) {
+  --el-tag-text-color: #1d4ed8;
+  --el-tag-border-color: #bfdbfe;
+}
+.el-tag.el-tag--primary:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: #eff6ff;
+}
+.el-tag.el-tag--success:not(.el-tag--dark) {
+  --el-tag-text-color: #15803d;
+  --el-tag-border-color: #bbf7d0;
+}
+.el-tag.el-tag--success:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: #f0fdf4;
+}
+.el-tag.el-tag--warning:not(.el-tag--dark) {
+  --el-tag-text-color: #b45309;
+  --el-tag-border-color: #fde68a;
+}
+.el-tag.el-tag--warning:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: #fffbeb;
+}
+.el-tag.el-tag--danger:not(.el-tag--dark) {
+  --el-tag-text-color: #b91c1c;
+  --el-tag-border-color: #fecaca;
+}
+.el-tag.el-tag--danger:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: #fef2f2;
+}
+.el-tag.el-tag--info:not(.el-tag--dark) {
+  --el-tag-text-color: #475569;
+  --el-tag-border-color: #e2e8f0;
+}
+.el-tag.el-tag--info:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: #f8fafc;
+}
+
+/* 暗色模式下的标签对比度 */
+html.dark .el-tag.el-tag--primary:not(.el-tag--dark) {
+  --el-tag-text-color: #93c5fd;
+  --el-tag-border-color: rgba(59, 130, 246, 0.38);
+}
+html.dark .el-tag.el-tag--primary:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: rgba(59, 130, 246, 0.16);
+}
+html.dark .el-tag.el-tag--success:not(.el-tag--dark) {
+  --el-tag-text-color: #86efac;
+  --el-tag-border-color: rgba(16, 185, 129, 0.38);
+}
+html.dark .el-tag.el-tag--success:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: rgba(16, 185, 129, 0.16);
+}
+html.dark .el-tag.el-tag--warning:not(.el-tag--dark) {
+  --el-tag-text-color: #fcd34d;
+  --el-tag-border-color: rgba(245, 158, 11, 0.38);
+}
+html.dark .el-tag.el-tag--warning:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: rgba(245, 158, 11, 0.16);
+}
+html.dark .el-tag.el-tag--danger:not(.el-tag--dark) {
+  --el-tag-text-color: #fca5a5;
+  --el-tag-border-color: rgba(239, 68, 68, 0.38);
+}
+html.dark .el-tag.el-tag--danger:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: rgba(239, 68, 68, 0.16);
+}
+html.dark .el-tag.el-tag--info:not(.el-tag--dark) {
+  --el-tag-text-color: #cbd5e1;
+  --el-tag-border-color: rgba(148, 163, 184, 0.32);
+}
+html.dark .el-tag.el-tag--info:not(.el-tag--dark):not(.el-tag--plain) {
+  --el-tag-bg-color: rgba(148, 163, 184, 0.14);
+}
+
+/* 后台 KPI 在暗色模式下使用更亮的强调色 */
+html.dark .kpi-blue { --kpi-color: #60a5fa; }
+html.dark .kpi-green { --kpi-color: #34d399; }
+html.dark .kpi-purple { --kpi-color: #a78bfa; }
+html.dark .kpi-orange { --kpi-color: #fbbf24; }
+html.dark .kpi-red { --kpi-color: #f87171; }
+html.dark .kpi-cyan { --kpi-color: #22d3ee; }
 
 @media print {
   .no-print {

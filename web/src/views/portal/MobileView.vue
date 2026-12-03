@@ -4,12 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
-import { useUiStore } from '../../stores/ui'
+import SpecLabel from '../../components/SpecLabel.vue'
+import { downloadCourseFile } from '../../utils/download'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const ui = useUiStore()
 
 const courses = ref<any[]>([])
 const activeCourse = ref<any>(null)
@@ -60,7 +60,11 @@ async function toggleFavMobile() {
 }
 
 function downloadResource(fileId: number) {
-  window.open(`/api/courses/files/${fileId}/download`, '_blank')
+  if (!auth.isLoggedIn) {
+    router.push({ path: '/auth', query: { redirect: route.fullPath } })
+    return
+  }
+  downloadCourseFile(fileId)
 }
 
 const filteredMobileCourses = computed(() => {
@@ -77,11 +81,17 @@ const filteredMobileCourses = computed(() => {
 
 <template>
   <div class="page-container">
+    <div class="preview-banner section-card">
+      <el-tag size="small" type="warning">手机布局预览</el-tag>
+      <div style="font-size: 13px; color: var(--text-sub); margin-top: 6px">
+        以下为窄屏学习布局预览，方便在电脑上查看手机效果。实际手机或平板请直接使用顶部或底部导航进入学习中心，无需套用预览框。
+      </div>
+    </div>
+
     <div class="mobile-header section-card">
       <div class="flex-between">
         <div>
-          <el-tag size="small" type="success">{{ ui.label('[手机端] 移动学习自适应入口', '移动学习自适应入口') }}</el-tag>
-          <h2 style="margin: 6px 0 4px">移动学习中心（iPad / 手机 H5）</h2>
+          <h2 style="margin: 0 0 4px">移动学习中心 <SpecLabel spec="[手机端]" /></h2>
           <div style="font-size: 13px; color: var(--text-sub)">随时随地观看 1080P 教学视频、扫码直达课程与查看成绩反馈</div>
         </div>
         <div style="display: flex; gap: 8px">
@@ -111,8 +121,8 @@ const filteredMobileCourses = computed(() => {
         </div>
         <el-divider />
         <el-radio-group v-model="detailTab" size="small" style="margin-bottom: 12px">
-          <el-radio-button value="catalog">{{ ui.label('[课程目录]', '课程目录') }} ({{ tasks.length }})</el-radio-button>
-          <el-radio-button value="resources">{{ ui.label('[资料区] 工程包', '配套工程包') }} ({{ resources.length }})</el-radio-button>
+          <el-radio-button value="catalog">课程目录 ({{ tasks.length }})</el-radio-button>
+          <el-radio-button value="resources">配套工程包 ({{ resources.length }})</el-radio-button>
         </el-radio-group>
 
         <div v-if="detailTab === 'catalog'">
@@ -170,9 +180,32 @@ const filteredMobileCourses = computed(() => {
 </template>
 
 <style scoped>
+.preview-banner {
+  display: none;
+}
 .mobile-preview-frame {
-  max-width: 520px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
+}
+@media (min-width: 769px) {
+  .preview-banner {
+    display: block;
+    max-width: 520px;
+    margin: 0 auto 12px;
+  }
+  .mobile-header {
+    max-width: 520px;
+    margin: 0 auto 12px;
+  }
+  .mobile-preview-frame {
+    max-width: 520px;
+    margin: 0 auto;
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    padding: 12px;
+    background: var(--bg-subtle);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
 }
 .sticky-filter {
   position: sticky;

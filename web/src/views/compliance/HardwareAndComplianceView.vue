@@ -3,9 +3,12 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../../api/http'
+import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
+import PageHeader from '../../components/PageHeader.vue'
 
 const ui = useUiStore()
+const auth = useAuthStore()
 const router = useRouter()
 const devices = ref<any[]>([])
 const compliance = ref<any>(null)
@@ -13,6 +16,7 @@ const compliance = ref<any>(null)
 // Simulated XP-Pen tablet live test canvas
 const simCanvas = ref<HTMLCanvasElement | null>(null)
 const drawing = ref(false)
+const simTouched = ref(false)
 const eraserMode = ref(false)
 const hud = ref({ pressureLevel: 4096, tiltDeg: 0, reportRate: 300, activeShortcut: '笔刷大小调整' })
 
@@ -36,6 +40,7 @@ function getPt(ev: PointerEvent) {
 
 function startSimDraw(ev: PointerEvent) {
   drawing.value = true
+  simTouched.value = true
   const ctx = simCanvas.value!.getContext('2d')!
   const pt = getPt(ev)
   ctx.beginPath()
@@ -68,6 +73,7 @@ function endSimDraw() {
 function clearSimCanvas() {
   const cvs = simCanvas.value!
   cvs.getContext('2d')!.clearRect(0, 0, cvs.width, cvs.height)
+  simTouched.value = false
 }
 
 const checklist = [
@@ -83,20 +89,26 @@ const checklist = [
 
 <template>
   <div class="page-container">
-    <div style="margin-bottom: 12px">
-      <el-breadcrumb separator="/">
-        <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
-        <el-breadcrumb-item>设备模拟与验收台账</el-breadcrumb-item>
-      </el-breadcrumb>
-    </div>
-
-    <div class="section-card">
-      <el-tag type="warning">硬件适配模拟 & 资质验收对标中心</el-tag>
-      <h2 style="margin: 6px 0 4px">XP-Pen Deco Pro MW Gen2 硬件模拟联调与软件验收台账</h2>
-      <div style="font-size: 13px; color: var(--text-sub)">
-        注：在未连接物理数位板或尚未上传真实加盖公章软著原件时，本模块提供硬件参数仿真测试画板、模拟软著信息与全功能闭环验收跳转导航。
-      </div>
-    </div>
+    <PageHeader
+      title="XP-Pen Deco Pro MW Gen2 硬件模拟联调与软件验收台账"
+      description="本模块提供硬件参数仿真测试画板、模拟软著信息与全功能闭环验收导航；开启「验收对照」后，各功能标题旁会显示标书原词角标，日常教学界面保持清洁文案。"
+      spec="[硬件适配模拟 & 资质验收]"
+    >
+      <template #breadcrumb>
+        <el-breadcrumb separator="/">
+          <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+          <el-breadcrumb-item>设备模拟与验收台账</el-breadcrumb-item>
+        </el-breadcrumb>
+      </template>
+      <template #actions>
+        <el-switch
+          v-if="auth.isTeacherOrAdmin"
+          :model-value="ui.specBadgeMode"
+          active-text="验收对照"
+          @change="ui.toggleSpecBadgeMode"
+        />
+      </template>
+    </PageHeader>
 
     <el-row :gutter="16">
       <el-col :xs="24" :lg="13">
@@ -123,16 +135,22 @@ const checklist = [
             <span style="font-size: 12px; color: var(--text-sub)">{{ hud.activeShortcut }}</span>
           </div>
 
-          <canvas
-            ref="simCanvas"
-            width="680"
-            height="300"
-            class="sim-canvas"
-            @pointerdown="startSimDraw"
-            @pointermove="moveSimDraw"
-            @pointerup="endSimDraw"
-            @pointerleave="endSimDraw"
-          />
+          <div class="sim-canvas-wrap">
+            <canvas
+              ref="simCanvas"
+              width="680"
+              height="300"
+              class="sim-canvas"
+              @pointerdown="startSimDraw"
+              @pointermove="moveSimDraw"
+              @pointerup="endSimDraw"
+              @pointerleave="endSimDraw"
+            />
+            <div v-if="!simTouched" class="sim-canvas-hint">
+              <div class="sim-hint-title">在此区域书写或绘制</div>
+              <div>支持 8,192 级压感、±60° 侧锋倾斜与物理橡皮擦模拟</div>
+            </div>
+          </div>
 
           <div style="margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap">
             <el-button v-for="k in ['切换显示映射', '调整笔刷大小', '开启精准模式', '启用径向菜单', '启用网格菜单']" :key="k" size="small" plain @click="hud.activeShortcut = k">
@@ -145,7 +163,7 @@ const checklist = [
       <el-col :xs="24" :lg="11">
         <div class="section-card">
           <h3 style="margin-top: 0">6 套实训包设备状态（模拟蓝牙 5.3 / USB 频道切换）</h3>
-          <el-table :data="devices" size="small" stripe>
+          <el-table :data="devices" size="small" stripe class="desktop-table-only">
             <el-table-column prop="kitIndex" label="包号" width="60" />
             <el-table-column prop="model" label="型号" min-width="140" />
             <el-table-column label="板/笔" width="80">
@@ -161,19 +179,43 @@ const checklist = [
               </template>
             </el-table-column>
           </el-table>
+          <div class="mobile-cards-only">
+            <div v-for="row in devices" :key="row.kitIndex" class="subtle-box">
+              <div class="flex-between" style="margin-bottom: 6px">
+                <strong>实训包 {{ row.kitIndex }}</strong>
+                <el-tag size="small">{{ row.tabletCountPerKit }} 板 / {{ row.penCountPerKit }} 笔</el-tag>
+              </div>
+              <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 8px">{{ row.model }}</div>
+              <el-radio-group :model-value="row.activeChannel" size="small" @change="(val: string) => switchChannel(row, val)">
+                <el-radio-button value="bt1">蓝牙1</el-radio-button>
+                <el-radio-button value="bt2">蓝牙2</el-radio-button>
+                <el-radio-button value="usb">USB</el-radio-button>
+              </el-radio-group>
+            </div>
+          </div>
         </div>
       </el-col>
     </el-row>
 
     <div class="section-card" v-if="compliance">
       <h3 style="margin-top: 0">5 处 ★ 计算机软件著作权登记证书（模拟响应台账）</h3>
-      <el-table :data="compliance.copyrightCertificates" stripe>
+      <el-table :data="compliance.copyrightCertificates" stripe class="desktop-table-only">
         <el-table-column prop="index" label="序号" width="65" />
         <el-table-column prop="scope" label="标书 ★ 要求模块" min-width="230" />
         <el-table-column prop="certNo" label="登记证书编号（模拟）" min-width="200" />
         <el-table-column prop="holder" label="软件全称（模拟）" min-width="220" />
         <el-table-column prop="status" label="核验提示" min-width="240" />
       </el-table>
+      <div class="mobile-cards-only">
+        <div v-for="cert in compliance.copyrightCertificates" :key="cert.index" class="subtle-box">
+          <div style="font-weight: 700; font-size: 13px; margin-bottom: 6px">{{ cert.index }}. {{ cert.scope }}</div>
+          <div class="cert-meta">
+            <span>证书编号：<strong>{{ cert.certNo }}</strong></span>
+            <span>软件全称：<strong>{{ cert.holder }}</strong></span>
+          </div>
+          <div class="cert-status">{{ cert.status }}</div>
+        </div>
+      </div>
     </div>
 
     <div class="section-card">
@@ -202,6 +244,9 @@ const checklist = [
   border-radius: 8px 8px 0 0;
   font-size: 12px;
 }
+.sim-canvas-wrap {
+  position: relative;
+}
 .sim-canvas {
   width: 100%;
   height: auto;
@@ -211,5 +256,42 @@ const checklist = [
   cursor: crosshair;
   touch-action: none;
   display: block;
+}
+.sim-canvas-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+  pointer-events: none;
+}
+.cert-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.cert-meta strong {
+  color: var(--text-main);
+  font-weight: 500;
+}
+.cert-status {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.sim-hint-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
 }
 </style>

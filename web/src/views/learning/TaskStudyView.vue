@@ -1,28 +1,38 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
-import { useUiStore } from '../../stores/ui'
+import SpecLabel from '../../components/SpecLabel.vue'
+import { taskTypeLabel } from '../../utils/labels'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const ui = useUiStore()
 const theaterMode = ref(false)
+const loading = ref(true)
+const loadError = ref('')
+const playerEl = ref<HTMLElement | null>(null)
 
 const taskId = computed(() => Number(route.params.taskId))
 const data = ref<any>(null)
-const sideTab = ref('catalog')
+const sideTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'catalog')
 
-// 1080P Demo Player state (Canvas-driven interactive playback)
+// 正式视频播放：签名票据 + 原生 video（支持 Range、拖动与续播）。
+const videoEl = ref<HTMLVideoElement | null>(null)
+const mediaUrl = ref('')
+const usingVideo = ref(false)
+const mediaError = ref('')
+
+// Canvas 演示播放器状态（课程尚未接入正式视频时使用）
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const playing = ref(false)
 const currentSec = ref(0)
 const playbackRate = ref(1)
 let animTimer: number | null = null
 let heartbeatTick = 0
+let lastVideoHeartbeatSec = 0
 
 // Q&A form
 const qaForm = ref({ title: '', content: '' })
@@ -36,14 +46,50 @@ const shareToClassmates = ref(true)
 // Homework & Appointment form
 const hwForm = ref({ submissionType: 'homework', title: '', description: '' })
 const hwFile = ref<File | null>(null)
-const apptForm = ref({ homeworkId: 0, preferredTime: '2026-12-06 14:30-15:00', topicNote: '' })
+const apptForm = ref({ homeworkId: 0, topicNote: '' })
+const apptRange = ref<[Date, Date] | null>(null)
 const apptDialogVisible = ref(false)
 
 async function loadTask() {
-  const res = await http.get(`/learning/task/${taskId.value}`)
-  data.value = res.data
-  currentSec.value = res.data.lastPositionSeconds || 0
-  drawDemoFrame()
+  loading.value = true
+  loadError.value = ''
+  mediaError.value = ''
+  usingVideo.value = false
+  mediaUrl.value = ''
+  lastVideoHeartbeatSec = 0
+  // 切换课时时先清空旧内容，避免“继续下一节”按钮短暂沿用上一节状态。
+  if (data.value?.task?.id !== taskId.value) data.value = null
+  try {
+    const res = await http.get(`/learning/task/${taskId.value}`)
+    data.value = res.data
+    currentSec.value = res.data.lastPositionSeconds || 0
+
+    if (res.data.task?.mediaUrl) {
+      try {
+        const ticket = await http.get(`/media/tasks/${taskId.value}/ticket`)
+        mediaUrl.value = ticket.data.url
+        usingVideo.value = true
+      } catch {
+        mediaError.value = '正式视频暂不可用，当前为演示课件'
+      }
+    }
+
+    await nextTick()
+    if (usingVideo.value) {
+      if (videoEl.value) {
+        const resume = Number(res.data.lastPositionSeconds || 0)
+        if (resume > 0) videoEl.value.currentTime = resume
+        lastVideoHeartbeatSec = Math.floor(resume)
+      }
+    } else {
+      drawDemoFrame()
+    }
+  } catch {
+    loadError.value = '学习任务加载失败，请稍后重试'
+    data.value = null
+  } finally {
+    loading.value = false
+  }
 }
 
 function onKeyDown(ev: KeyboardEvent) {
@@ -53,11 +99,97 @@ function onKeyDown(ev: KeyboardEvent) {
     ev.preventDefault()
     togglePlay()
   } else if (ev.code === 'ArrowRight' && data.value) {
-    currentSec.value = Math.min(data.value.task.durationSeconds || 1800, currentSec.value + 15)
-    drawDemoFrame()
+    seekBy(15)
   } else if (ev.code === 'ArrowLeft') {
-    currentSec.value = Math.max(0, currentSec.value - 15)
-    drawDemoFrame()
+    seekBy(-15)
+  }
+}
+
+function seekBy(delta: number) {
+  if (!data.value) return
+  if (usingVideo.value && videoEl.value) {
+    const duration = Number.isFinite(videoEl.value.duration) ? videoEl.value.duration : taskDuration()
+    videoEl.value.currentTime = Math.max(0, Math.min(duration, videoEl.value.currentTime + delta))
+    return
+  }
+  currentSec.value = Math.max(0, Math.min(taskDuration(), currentSec.value + delta))
+  drawDemoFrame()
+}
+
+
+function taskDuration() {
+  return data.value?.task?.durationSeconds || data.value?.task?.DurationSeconds || 1800
+}
+
+const nextTask = computed(() => {
+  const tasks = data.value?.tasks || []
+  const index = tasks.findIndex((t: any) => t.id === taskId.value)
+  if (index >= 0) return tasks[index + 1] || null
+  return tasks.find((t: any) => !t.completed) || null
+})
+
+const gradedHomework = computed(() =>
+  (data.value?.myHomeworks || []).find(
+    (h: any) => h.status === 'graded' && (h.teacherFeedback || h.annotationImageDataUrl),
+  ),
+)
+
+const primaryMode = computed(() => {
+  if (data.value?.isCompleted && nextTask.value) return 'next'
+  if (gradedHomework.value) return 'feedback'
+  if (data.value?.isCompleted && !nextTask.value) return 'course'
+  return 'submit'
+})
+
+const primaryLabel = computed(() => {
+  if (primaryMode.value === 'feedback') return '查看教师反馈'
+  if (primaryMode.value === 'next') return '继续下一节'
+  if (primaryMode.value === 'course') return '返回课程目录'
+  return '提交本节作品'
+})
+
+const primaryHint = computed(() => {
+  if (primaryMode.value === 'feedback') return '教师已批改你提交的作品，查看圈点批注与评分建议'
+  if (primaryMode.value === 'next') return `下一节：${nextTask.value?.taskTitle || ''}`
+  if (primaryMode.value === 'course') return '本课程任务已全部完成，可返回目录复习'
+  return '完成本节后提交作业/作品，教师会在线圈点批注'
+})
+
+async function goFeedback() {
+  sideTab.value = 'homework'
+  await nextTick()
+  document.querySelector('.homework-feedback')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function goPrimaryAction() {
+  if (primaryMode.value === 'feedback') {
+    await goFeedback()
+    return
+  }
+  if (primaryMode.value === 'next' && nextTask.value) {
+    router.push(`/study/${nextTask.value.id}`)
+    return
+  }
+  if (primaryMode.value === 'course') {
+    router.push(`/courses/${data.value?.course?.id || ''}`)
+    return
+  }
+  sideTab.value = 'homework'
+  await nextTick()
+  document.querySelector('.side-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function toggleFullscreen() {
+  const el = playerEl.value
+  if (!el) return
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen()
+    } else {
+      await el.requestFullscreen()
+    }
+  } catch {
+    theaterMode.value = !theaterMode.value
   }
 }
 
@@ -68,6 +200,9 @@ onMounted(() => {
 watch(taskId, () => {
   stopPlayback()
   loadTask()
+})
+watch(() => route.query.tab, (tab) => {
+  if (typeof tab === 'string' && tab) sideTab.value = tab
 })
 onBeforeUnmount(() => {
   stopPlayback()
@@ -148,6 +283,16 @@ function formatTime(sec: number) {
 }
 
 function togglePlay() {
+  if (usingVideo.value) {
+    const video = videoEl.value
+    if (!video) return
+    if (video.paused) {
+      void video.play()
+    } else {
+      video.pause()
+    }
+    return
+  }
   if (playing.value) stopPlayback()
   else startPlayback()
 }
@@ -177,9 +322,43 @@ function stopPlayback() {
     clearInterval(animTimer)
     animTimer = null
   }
+  if (videoEl.value && !videoEl.value.paused) videoEl.value.pause()
 }
 
-async function sendHeartbeat(markCompleted = false, deltaSeconds = 15) {
+function onVideoLoaded() {
+  const video = videoEl.value
+  if (!video) return
+  const resume = Number(data.value?.lastPositionSeconds || 0)
+  if (resume > 0 && Number.isFinite(video.duration)) {
+    video.currentTime = Math.min(resume, Math.max(0, video.duration - 0.5))
+  }
+  lastVideoHeartbeatSec = Math.floor(video.currentTime)
+  video.playbackRate = playbackRate.value
+}
+
+function onVideoSeeking() {
+  lastVideoHeartbeatSec = Math.floor(videoEl.value?.currentTime || 0)
+}
+
+function onVideoTimeUpdate() {
+  const video = videoEl.value
+  if (!video) return
+  currentSec.value = Math.floor(video.currentTime)
+  if (currentSec.value - lastVideoHeartbeatSec >= 15) {
+    const delta = Math.max(1, currentSec.value - lastVideoHeartbeatSec)
+    lastVideoHeartbeatSec = currentSec.value
+    void sendHeartbeat(false, Math.min(delta, 300))
+  }
+}
+
+async function onVideoEnded() {
+  const video = videoEl.value
+  currentSec.value = Math.floor(video?.duration || taskDuration())
+  await sendHeartbeat(true, 1, false)
+  if (data.value) data.value.isCompleted = true
+}
+
+async function sendHeartbeat(markCompleted = false, deltaSeconds = 15, reloadAfter = true) {
   if (!data.value) return
   const devType = window.innerWidth < 600 ? 'mobile' : window.innerWidth < 1024 ? 'ipad' : 'pc'
   await http.post('/learning/heartbeat', {
@@ -192,7 +371,7 @@ async function sendHeartbeat(markCompleted = false, deltaSeconds = 15) {
   })
   if (markCompleted) {
     ElMessage.success('已记录学习进度并标记当前任务完成')
-    await loadTask()
+    if (reloadAfter) await loadTask()
   }
 }
 
@@ -204,7 +383,7 @@ async function submitQuestion() {
   fd.append('title', qaForm.value.title)
   fd.append('content', qaForm.value.content)
   if (qaAttachment.value) fd.append('attachment', qaAttachment.value)
-  await http.post('/learning/questions', fd)
+  await http.post('/learning/questions', fd, { timeout: 0 })
   ElMessage.success('提问已提交（含云附件）')
   qaForm.value = { title: '', content: '' }
   qaAttachment.value = null
@@ -243,6 +422,10 @@ function parseNoteTimestamp(content: string): { stamp: string; sec: number; body
 }
 
 function seekTo(sec: number) {
+  if (usingVideo.value && videoEl.value) {
+    videoEl.value.currentTime = Math.min(sec, videoEl.value.duration || sec)
+    return
+  }
   currentSec.value = sec
   drawDemoFrame()
 }
@@ -256,7 +439,7 @@ async function submitHomework() {
   fd.append('title', hwForm.value.title)
   fd.append('description', hwForm.value.description)
   if (hwFile.value) fd.append('file', hwFile.value)
-  await http.post('/works', fd)
+  await http.post('/works', fd, { timeout: 0 })
   ElMessage.success('作业/作品已上传，等待教师反馈与打分')
   hwForm.value.title = ''
   hwForm.value.description = ''
@@ -264,14 +447,47 @@ async function submitHomework() {
   await loadTask()
 }
 
+function defaultApptRange(): [Date, Date] {
+  const start = new Date()
+  start.setSeconds(0, 0)
+  start.setMinutes(0)
+  start.setHours(start.getHours() + 1)
+  const end = new Date(start.getTime() + 30 * 60 * 1000)
+  return [start, end]
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, '0')
+}
+
+function formatDateTime(d: Date) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+function disablePastDate(date: Date) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() < today.getTime()
+}
+
 function openAppointment(hwId: number) {
   apptForm.value.homeworkId = hwId
+  apptForm.value.topicNote = ''
+  apptRange.value = defaultApptRange()
   apptDialogVisible.value = true
 }
 
 async function submitAppointment() {
+  if (!apptRange.value?.[0] || !apptRange.value?.[1]) return ElMessage.warning('请选择预约时间段')
+  const [start, end] = apptRange.value
+  if (start.getTime() <= Date.now()) return ElMessage.warning('预约开始时间不能早于当前时间')
+  if (end.getTime() <= start.getTime()) return ElMessage.warning('结束时间必须晚于开始时间')
+  const sameDay = start.toDateString() === end.toDateString()
+  const preferredTime = sameDay
+    ? `${formatDateTime(start)}-${pad2(end.getHours())}:${pad2(end.getMinutes())}`
+    : `${formatDateTime(start)} 至 ${formatDateTime(end)}`
   await http.post(`/works/${apptForm.value.homeworkId}/appointments`, {
-    preferredTime: apptForm.value.preferredTime,
+    preferredTime,
     topicNote: apptForm.value.topicNote,
   })
   ElMessage.success('已发起预约反馈申请')
@@ -281,23 +497,42 @@ async function submitAppointment() {
 </script>
 
 <template>
-  <div class="page-container" v-if="data">
+  <div class="page-container" v-loading="loading">
+    <div v-if="loadError && !data" class="section-card">
+      <el-empty :description="loadError">
+        <el-button type="primary" @click="loadTask">重新加载</el-button>
+        <el-button @click="router.push('/student')">返回学习中心</el-button>
+      </el-empty>
+    </div>
+    <div v-else-if="loading && !data" class="section-card">
+      <el-skeleton :rows="8" animated />
+    </div>
+    <template v-else-if="data">
     <!-- [标题区] -->
-    <div class="section-card flex-between">
+    <div class="section-card flex-between study-header">
       <div>
-        <el-tag v-if="ui.specBadgeMode" size="small" type="primary">[标题区]</el-tag>
+        <SpecLabel spec="[标题区]" />
         <div style="font-size: 13px; color: var(--text-sub); margin-top: 4px">
           <el-button text size="small" @click="router.push(`/courses/${data.course.id}`)">{{ data.course.title }}</el-button>
           / {{ data.task.chapterTitle }} / {{ data.task.sectionTitle }}
         </div>
         <h2 style="margin: 4px 0 0">{{ data.task.taskTitle }}</h2>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center">
+      <div class="study-actions">
         <el-button size="small" plain @click="theaterMode = !theaterMode">
           {{ theaterMode ? '退出剧场模式' : '剧场宽屏模式' }}
         </el-button>
+        <el-button size="small" plain @click="toggleFullscreen">全屏播放</el-button>
         <el-tag :type="data.isCompleted ? 'success' : 'warning'">{{ data.isCompleted ? '已完成本任务' : '学习进行中' }}</el-tag>
-        <el-button type="success" size="small" @click="sendHeartbeat(true, 30)">打卡完成本节</el-button>
+        <el-button
+          type="success"
+          size="small"
+          :plain="data.isCompleted"
+          :disabled="data.isCompleted"
+          @click="sendHeartbeat(true, 30)"
+        >
+          {{ data.isCompleted ? '已打卡完成' : '打卡完成本节' }}
+        </el-button>
       </div>
     </div>
 
@@ -306,25 +541,56 @@ async function submitAppointment() {
       <el-col :xs="24" :lg="theaterMode ? 24 : 15">
         <div class="section-card">
           <div class="flex-between" style="margin-bottom: 10px">
-            <strong>{{ ui.specBadgeMode ? '[学习区]' : '课件学习' }}（{{ data.task.resolution }} 演示播放器 · 空格暂停 / ←→快进15s）</strong>
-            <el-tag size="small" type="info">{{ data.task.taskType }}</el-tag>
+            <strong>课件学习 <SpecLabel spec="[学习区]" />（{{ data.task.resolution }} · 空格暂停 / ←→ 快进 15 秒）</strong>
+            <el-tag size="small" type="info">{{ taskTypeLabel(data.task.taskType) }}</el-tag>
           </div>
 
-          <div class="player-wrap">
-            <canvas ref="canvasRef" width="960" height="540" class="demo-canvas" />
-            <div class="player-controls">
-              <el-button type="primary" size="small" @click="togglePlay">{{ playing ? '暂停' : '播放教学视频' }}</el-button>
-              <el-slider
-                v-model="currentSec"
-                :max="data.task.durationSeconds || 1800"
-                style="flex: 1; margin: 0 12px"
-                @change="drawDemoFrame"
+          <div ref="playerEl" class="player-wrap">
+            <template v-if="usingVideo">
+              <video
+                ref="videoEl"
+                :src="mediaUrl"
+                class="lesson-video"
+                controls
+                playsinline
+                preload="metadata"
+                @loadedmetadata="onVideoLoaded"
+                @timeupdate="onVideoTimeUpdate"
+                @seeking="onVideoSeeking"
+                @ended="onVideoEnded"
               />
-              <el-select v-model="playbackRate" size="small" style="width: 82px" @change="drawDemoFrame">
-                <el-option label="1.0x" :value="1" />
-                <el-option label="1.5x" :value="1.5" />
-                <el-option label="2.0x" :value="2" />
-              </el-select>
+            </template>
+            <template v-else>
+              <div class="demo-note">{{ mediaError || '当前为演示课件（Canvas 教学演示），非正式 1080P 视频。' }}</div>
+              <canvas ref="canvasRef" width="960" height="540" class="demo-canvas" />
+              <div class="player-controls">
+                <el-button type="primary" size="small" @click="togglePlay">{{ playing ? '暂停' : '播放' }}</el-button>
+                <el-slider
+                  v-model="currentSec"
+                  :max="taskDuration()"
+                  style="flex: 1; margin: 0 12px"
+                  @change="drawDemoFrame"
+                />
+                <span class="player-time">{{ formatTime(currentSec) }} / {{ formatTime(taskDuration()) }}</span>
+                <el-select v-model="playbackRate" size="small" style="width: 82px" @change="drawDemoFrame">
+                  <el-option label="1.0x" :value="1" />
+                  <el-option label="1.5x" :value="1.5" />
+                  <el-option label="2.0x" :value="2" />
+                </el-select>
+              </div>
+            </template>
+          </div>
+
+          <div class="player-next-actions">
+            <div class="player-next-copy">
+              <div class="player-next-label">下一步</div>
+              <div class="player-next-hint">{{ primaryHint }}</div>
+            </div>
+            <div class="player-next-buttons">
+              <el-button type="primary" size="large" @click="goPrimaryAction">{{ primaryLabel }}</el-button>
+              <el-button v-if="gradedHomework && primaryMode !== 'feedback'" text type="primary" @click="goFeedback">
+                查看教师反馈
+              </el-button>
             </div>
           </div>
 
@@ -336,9 +602,10 @@ async function submitAppointment() {
 
       <!-- 右侧学习工具栏：[目录] [问答] [笔记] [作业反馈、预约反馈] -->
       <el-col v-show="!theaterMode" :xs="24" :lg="9">
-        <div class="section-card">
+        <div class="section-card side-panel">
           <el-tabs v-model="sideTab">
-            <el-tab-pane :label="ui.specBadgeMode ? '[目录]' : '目录'" name="catalog">
+            <el-tab-pane name="catalog">
+              <template #label>目录 <SpecLabel spec="[目录]" /></template>
               <div
                 v-for="t in data.tasks"
                 :key="t.id"
@@ -354,7 +621,8 @@ async function submitAppointment() {
               </div>
             </el-tab-pane>
 
-            <el-tab-pane :label="ui.specBadgeMode ? '[问答]' : '问答'" name="qa">
+            <el-tab-pane name="qa">
+              <template #label>问答 <SpecLabel spec="[问答]" /></template>
               <div style="margin-bottom: 12px">
                 <el-input v-model="qaForm.title" placeholder="提问标题" size="small" style="margin-bottom: 6px" />
                 <el-input v-model="qaForm.content" type="textarea" :rows="2" placeholder="问题描述..." size="small" style="margin-bottom: 6px" />
@@ -381,9 +649,11 @@ async function submitAppointment() {
                   <el-button size="small" type="primary" @click="replyQuestion(q.id)">回复</el-button>
                 </div>
               </div>
+              <el-empty v-if="!data.questions?.length" description="本节暂无问答" />
             </el-tab-pane>
 
-            <el-tab-pane :label="ui.specBadgeMode ? '[笔记]' : '笔记'" name="note">
+            <el-tab-pane name="note">
+              <template #label>笔记 <SpecLabel spec="[笔记]" /></template>
               <el-input v-model="noteContent" type="textarea" :rows="3" placeholder="撰写上课笔记（保存时自动记录当前视频时间戳，点击可跳转）..." />
               <div class="flex-between" style="margin: 8px 0 12px">
                 <el-checkbox v-model="shareToClassmates">分享给学友（展示在课程详细页笔记区）</el-checkbox>
@@ -394,20 +664,22 @@ async function submitAppointment() {
                 <div class="flex-between">
                   <el-tag size="small" :type="n.isSharedToClassmates ? 'success' : 'info'">{{ n.isSharedToClassmates ? '已分享学友' : '仅自己可见' }}</el-tag>
                   <el-button
-                    v-if="parseNoteTimestamp(n.content)"
+                    v-if="parseNoteTimestamp(n.content || n.Content)"
                     size="small"
                     type="primary"
                     text
-                    @click="seekTo(parseNoteTimestamp(n.content)!.sec)"
+                    @click="seekTo(parseNoteTimestamp(n.content || n.Content)!.sec)"
                   >
-                    跳转 {{ parseNoteTimestamp(n.content)!.stamp }}
+                    跳转 {{ parseNoteTimestamp(n.content || n.Content)!.stamp }}
                   </el-button>
                 </div>
-                <div style="margin-top: 4px">{{ parseNoteTimestamp(n.content)?.body || n.content }}</div>
+                <div style="margin-top: 4px">{{ parseNoteTimestamp(n.content || n.Content)?.body || n.content || n.Content }}</div>
               </div>
+              <el-empty v-if="!data.myNotes?.length" description="本节暂无笔记" />
             </el-tab-pane>
 
-            <el-tab-pane :label="ui.specBadgeMode ? '[作业反馈、预约反馈]' : '作业与预约'" name="homework">
+            <el-tab-pane name="homework">
+              <template #label>作业与预约 <SpecLabel spec="[作业反馈、预约反馈]" /></template>
               <el-form label-position="top" size="small">
                 <el-form-item label="提交类型">
                   <el-select v-model="hwForm.submissionType" style="width: 100%">
@@ -431,18 +703,21 @@ async function submitAppointment() {
                 </el-form-item>
               </el-form>
               <el-divider />
-              <div v-for="hw in data.myHomeworks" :key="hw.id" style="padding: 8px 0; border-bottom: 1px dashed var(--border-color); font-size: 13px">
-                <div class="flex-between">
-                  <strong>{{ hw.title }} (v{{ hw.version }})</strong>
-                  <el-tag size="small" :type="hw.status === 'graded' ? 'success' : 'warning'">
-                    {{ hw.status === 'graded' ? `已打分 ${hw.score}分` : '待批改' }}
-                  </el-tag>
+              <div class="homework-feedback">
+                <div v-for="hw in data.myHomeworks" :key="hw.id" style="padding: 8px 0; border-bottom: 1px dashed var(--border-color); font-size: 13px">
+                  <div class="flex-between">
+                    <strong>{{ hw.title }} (v{{ hw.version }})</strong>
+                    <el-tag size="small" :type="hw.status === 'graded' ? 'success' : 'warning'">
+                      {{ hw.status === 'graded' ? `已打分 ${hw.score}分` : '待批改' }}
+                    </el-tag>
+                  </div>
+                  <div v-if="hw.teacherFeedback" style="color: var(--surface-success-text); margin-top: 4px">教师反馈：{{ hw.teacherFeedback }}</div>
+                  <img v-if="hw.annotationImageDataUrl" :src="hw.annotationImageDataUrl" style="width: 100%; border-radius: 6px; margin-top: 6px; border: 1px solid var(--border-color)" />
+                  <div style="margin-top: 6px">
+                    <el-button size="small" plain type="primary" @click="openAppointment(hw.id)">预约反馈</el-button>
+                  </div>
                 </div>
-                <div v-if="hw.teacherFeedback" style="color: var(--surface-success-text); margin-top: 4px">教师反馈：{{ hw.teacherFeedback }}</div>
-                <img v-if="hw.annotationImageDataUrl" :src="hw.annotationImageDataUrl" style="width: 100%; border-radius: 6px; margin-top: 6px; border: 1px solid var(--border-color)" />
-                <div style="margin-top: 6px">
-                  <el-button size="small" plain type="primary" @click="openAppointment(hw.id)">预约反馈</el-button>
-                </div>
+                <el-empty v-if="!data.myHomeworks?.length" description="尚未提交作业或作品" />
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -450,10 +725,18 @@ async function submitAppointment() {
       </el-col>
     </el-row>
 
-    <el-dialog v-model="apptDialogVisible" :title="ui.label('发起[预约反馈]', '发起预约反馈')" width="min(94vw, 420px)">
+    <el-dialog v-model="apptDialogVisible" title="发起预约反馈" width="min(94vw, 420px)">
       <el-form label-position="top">
         <el-form-item label="期望预约时间段">
-          <el-input v-model="apptForm.preferredTime" />
+          <el-date-picker
+            v-model="apptRange"
+            type="datetimerange"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            format="YYYY-MM-DD HH:mm"
+            :disabled-date="disablePastDate"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="预约辅导重点说明">
           <el-input v-model="apptForm.topicNote" type="textarea" :rows="3" placeholder="例如：希望教师重点批注人物面部结构与金属质感" />
@@ -464,10 +747,28 @@ async function submitAppointment() {
         <el-button type="primary" @click="submitAppointment">确认预约</el-button>
       </template>
     </el-dialog>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.study-header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.study-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 768px) {
+  .study-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
 .player-wrap {
   background: #020617;
   border-radius: 10px;
@@ -478,11 +779,80 @@ async function submitAppointment() {
   height: auto;
   display: block;
 }
+.lesson-video {
+  width: 100%;
+  display: block;
+  background: #000;
+  aspect-ratio: 16 / 9;
+}
+.demo-note {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.92);
+}
 .player-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 10px 14px;
   background: #0f172a;
+}
+.player-time {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 96px;
+  text-align: right;
+}
+.player-next-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.player-next-copy {
+  min-width: 0;
+  flex: 1;
+}
+.player-next-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.player-next-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brand);
+}
+.player-next-hint {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+@media (max-width: 768px) {
+  .player-next-actions {
+    align-items: stretch;
+  }
+  .player-next-buttons {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .player-next-actions .el-button {
+    width: 100%;
+  }
 }
 .side-task {
   padding: 10px;

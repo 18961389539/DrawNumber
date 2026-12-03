@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import echarts from '../../utils/echarts'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
+import SpecLabel from '../../components/SpecLabel.vue'
+import PageHeader from '../../components/PageHeader.vue'
 
 const auth = useAuthStore()
 const ui = useUiStore()
-const activeTab = ref('bigdata')
+const activeTab = ref(auth.isAdmin ? 'bigdata' : 'panel')
 let chartObserver: ResizeObserver | null = null
 
 function observeChart(el: HTMLElement | null) {
@@ -38,6 +40,9 @@ const noticeForm = ref({ title: '', content: '', noticeType: 'upgrade' })
 const students = ref<any[]>([])
 const departments = ref<any[]>([])
 const stuKeyword = ref('')
+const stuPage = ref(1)
+const stuPageSize = ref(20)
+const stuTotal = ref(0)
 const addStuVisible = ref(false)
 const addStuForm = ref({ email: '', displayName: '', password: '', confirmPassword: '', studentPermission: '标准实训权限', departmentId: 1 })
 const importVisible = ref(false)
@@ -46,7 +51,7 @@ const importFile = ref<File | null>(null)
 const importResult = ref<any>(null)
 const resetPwdVisible = ref(false)
 const resetTarget = ref<any>(null)
-const newPassword = ref('Student123!')
+const newPassword = ref('')
 
 // 4. 运维数据统计
 const opsRange = ref('this_month')
@@ -56,6 +61,7 @@ const opsData = ref<any>(null)
 const opsChartRef = ref<HTMLElement | null>(null)
 
 async function loadBigData() {
+  if (!auth.isAdmin) return
   const { data } = await http.get('/analytics/dashboard', { params: { dimension: dimension.value } })
   dashData.value = data
   await nextTick()
@@ -72,17 +78,43 @@ function renderBigDataCharts() {
     const dates = dashData.value.trend.map((x: any) => x.statDate)
     chart.setOption({
       tooltip: { trigger: 'axis' },
-      legend: { data: ['登录人数', '学习人数', '线上学习时长(分钟)'], textStyle: { color: txtColor } },
-      grid: { left: 45, right: 55, bottom: 28, top: 38 },
-      xAxis: { type: 'category', data: dates, axisLabel: { color: txtColor }, axisLine: { lineStyle: { color: lineColor } } },
+      legend: { top: 0, data: ['登录人数', '学习人数', '线上学习时长(分钟)'], textStyle: { color: txtColor }, itemWidth: 14, itemHeight: 8 },
+      grid: { left: 45, right: 55, bottom: 34, top: 48 },
+      xAxis: { type: 'category', data: dates, axisLabel: { color: txtColor, hideOverlap: true }, axisLine: { lineStyle: { color: lineColor } }, axisTick: { show: false } },
       yAxis: [
         { type: 'value', name: '人数', axisLabel: { color: txtColor }, splitLine: { lineStyle: { color: lineColor } } },
         { type: 'value', name: '分钟', axisLabel: { color: txtColor }, splitLine: { show: false } },
       ],
       series: [
-        { name: '登录人数', type: 'line', smooth: true, data: dashData.value.trend.map((x: any) => x.loginCount) },
-        { name: '学习人数', type: 'line', smooth: true, data: dashData.value.trend.map((x: any) => x.activeLearnerCount) },
-        { name: '线上学习时长(分钟)', type: 'bar', yAxisIndex: 1, itemStyle: { opacity: 0.45 }, data: dashData.value.trend.map((x: any) => x.onlineDurationMinutes) },
+        {
+          name: '登录人数',
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          lineStyle: { width: 2 },
+          itemStyle: { color: ui.darkStudio ? '#60a5fa' : '#2563eb' },
+          data: dashData.value.trend.map((x: any) => x.loginCount),
+        },
+        {
+          name: '学习人数',
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          lineStyle: { width: 2 },
+          itemStyle: { color: ui.darkStudio ? '#34d399' : '#10b981' },
+          data: dashData.value.trend.map((x: any) => x.activeLearnerCount),
+        },
+        {
+          name: '线上学习时长(分钟)',
+          type: 'bar',
+          yAxisIndex: 1,
+          barMaxWidth: 26,
+          itemStyle: {
+            color: ui.darkStudio ? 'rgba(96, 165, 250, 0.4)' : 'rgba(147, 197, 253, 0.75)',
+            borderRadius: [4, 4, 0, 0],
+          },
+          data: dashData.value.trend.map((x: any) => x.onlineDurationMinutes),
+        },
       ],
     }, true)
   }
@@ -114,9 +146,22 @@ async function loadOverview() {
 
 async function loadStudents() {
   if (!auth.isAdmin) return
-  const { data } = await http.get('/admin/students', { params: { keyword: stuKeyword.value } })
+  const { data } = await http.get('/admin/students', {
+    params: { keyword: stuKeyword.value, page: stuPage.value, pageSize: stuPageSize.value },
+  })
   students.value = data.students
   departments.value = data.departments
+  stuTotal.value = data.total ?? data.students.length
+}
+
+function searchStudents() {
+  stuPage.value = 1
+  loadStudents()
+}
+
+function changeStuPageSize() {
+  stuPage.value = 1
+  loadStudents()
 }
 
 async function loadOpsStats() {
@@ -147,9 +192,9 @@ function renderOpsChart() {
   const visibleSeries = opsMetricType.value === 'all' ? allSeries : allSeries.filter((s) => s.key === opsMetricType.value)
   chart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: visibleSeries.map((s) => s.name), textStyle: { color: txtColor } },
-    grid: { left: 45, right: 55, bottom: 28, top: 38 },
-    xAxis: { type: 'category', data: data.items.map((x: any) => x.statDate), axisLabel: { color: txtColor }, axisLine: { lineStyle: { color: lineColor } } },
+    legend: { top: 0, data: visibleSeries.map((s) => s.name), textStyle: { color: txtColor }, itemWidth: 14, itemHeight: 8 },
+    grid: { left: 45, right: 55, bottom: 34, top: 48 },
+    xAxis: { type: 'category', data: data.items.map((x: any) => x.statDate), axisLabel: { color: txtColor, hideOverlap: true }, axisLine: { lineStyle: { color: lineColor } }, axisTick: { show: false } },
     yAxis: opsMetricType.value === 'all'
       ? [{ type: 'value', axisLabel: { color: txtColor }, splitLine: { lineStyle: { color: lineColor } } }, { type: 'value', axisLabel: { color: txtColor }, splitLine: { show: false } }]
       : [{ type: 'value', axisLabel: { color: txtColor }, splitLine: { lineStyle: { color: lineColor } } }],
@@ -163,7 +208,7 @@ watch(() => ui.darkStudio, () => {
 })
 
 onMounted(async () => {
-  await Promise.all([loadBigData(), loadOverview(), loadStudents(), loadOpsStats()])
+  await Promise.all([loadOverview(), loadBigData(), loadStudents(), loadOpsStats()])
 })
 
 onBeforeUnmount(() => {
@@ -187,6 +232,16 @@ async function createNotice() {
 }
 
 async function deleteNotice(id: number) {
+  try {
+    await ElMessageBox.confirm('删除后该公告将从首页和管理中心移除，确定继续吗？', '删除公告', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      confirmButtonClass: 'el-button--danger',
+    })
+  } catch {
+    return
+  }
   await http.delete(`/admin/notices/${id}`)
   ElMessage.success('公告已删除')
   await loadOverview()
@@ -197,6 +252,7 @@ async function addStudent() {
   ElMessage.success('新学生已添加')
   addStuVisible.value = false
   addStuForm.value = { email: '', displayName: '', password: '', confirmPassword: '', studentPermission: '标准实训权限', departmentId: 1 }
+  stuPage.value = 1
   await loadStudents()
 }
 
@@ -218,6 +274,7 @@ async function submitBatchImport() {
   const { data } = await http.post('/admin/students/batch-import', fd)
   importResult.value = data
   ElMessage.success(`导入完成：新增 ${data.createdCount}，更新 ${data.updatedCount}，跳过 ${data.skippedCount}`)
+  stuPage.value = 1
   await loadStudents()
 }
 
@@ -234,6 +291,7 @@ async function uploadStudentAvatar(stuId: number, ev: Event) {
 async function submitResetPassword() {
   await http.post(`/admin/students/${resetTarget.value.id}/reset-password`, { newPassword: newPassword.value })
   ElMessage.success('已重置学生密码')
+  newPassword.value = ''
   resetPwdVisible.value = false
 }
 
@@ -255,36 +313,49 @@ async function exportOpsExcel() {
 
 <template>
   <div class="page-container">
-    <div class="section-card flex-between">
-      <div>
-        <el-tag size="small" type="danger">平台后台管理与大数据分析</el-tag>
-        <h2 style="margin: 6px 0 0">管理中心面板 · 教务管理 · 大数据驾驶舱</h2>
-      </div>
-      <el-tag v-if="!auth.isAdmin" type="warning">当前为教师视角：可查看大数据看板；教务与运维操作请切换 admin 账号</el-tag>
-    </div>
+    <PageHeader
+      :title="auth.isAdmin ? '管理中心面板 · 教务管理 · 大数据驾驶舱' : '管理中心面板'"
+      :description="auth.isAdmin ? '平台运营数据、教务管理与公告发布' : '平台公告与近期登录统计'"
+      :spec="auth.isAdmin ? '[大数据分析功能]' : '[管理中心]'"
+    >
+      <template #actions>
+        <el-alert
+          v-if="!auth.isAdmin"
+          class="role-hint"
+          type="warning"
+          :closable="false"
+          :show-icon="false"
+          title="当前为教师视角：可查看公告与近期登录统计；教务、大数据与运维操作请切换 admin 账号"
+        />
+      </template>
+    </PageHeader>
 
     <div class="section-card">
       <el-tabs v-model="activeTab">
         <!-- 1. [大数据分析功能] -->
-        <el-tab-pane :label="ui.specBadgeMode ? '[大数据分析功能] 驾驶舱' : '大数据驾驶舱'" name="bigdata">
+        <el-tab-pane v-if="auth.isAdmin" name="bigdata">
+          <template #label>
+            <span class="tab-label-full">大数据驾驶舱 <SpecLabel spec="[大数据分析功能]" /></span>
+            <span class="tab-label-short">看板</span>
+          </template>
           <template v-if="dashData">
             <el-row :gutter="12" style="margin-bottom: 16px">
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-blue">
                   <div class="kpi-val">{{ dashData.kpis.userTotal }}</div>
                   <div class="kpi-name">平台用户总数</div>
                   <div class="kpi-pills"><span class="kpi-pill">含学生与教职工</span></div>
                 </div>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-green">
                   <div class="kpi-val">{{ dashData.kpis.teacherTotal }}</div>
                   <div class="kpi-name">讲师总数</div>
                   <div class="kpi-pills"><span class="kpi-pill">实训导师团队</span></div>
                 </div>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-purple">
                   <div class="kpi-val">{{ dashData.kpis.courseTotal }}</div>
                   <div class="kpi-name">课程总数</div>
                   <div class="kpi-pills">
@@ -294,7 +365,7 @@ async function exportOpsExcel() {
                 </div>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-orange">
                   <div class="kpi-val">{{ dashData.kpis.trainingTotal }}</div>
                   <div class="kpi-name">培训总数</div>
                   <div class="kpi-pills">
@@ -304,7 +375,7 @@ async function exportOpsExcel() {
                 </div>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-red">
                   <div class="kpi-val">{{ dashData.kpis.examTotal }}</div>
                   <div class="kpi-name">考试总数</div>
                   <div class="kpi-pills">
@@ -314,7 +385,7 @@ async function exportOpsExcel() {
                 </div>
               </el-col>
               <el-col :xs="12" :sm="8" :md="4">
-                <div class="kpi-card">
+                <div class="kpi-card kpi-cyan">
                   <div class="kpi-val">{{ dashData.kpis.activityTotal }}</div>
                   <div class="kpi-name">活动总数</div>
                   <div class="kpi-pills"><span class="kpi-pill">动态与直播</span></div>
@@ -336,12 +407,22 @@ async function exportOpsExcel() {
             <el-row :gutter="16">
               <el-col :xs="24" :md="12">
                 <h4 style="margin: 0 0 8px">个人学习时长排行榜</h4>
-                <el-table :data="dashData.personalRanking" size="small" stripe>
+                <el-table :data="dashData.personalRanking" size="small" stripe class="desktop-table-only">
                   <el-table-column type="index" label="排名" width="60" />
                   <el-table-column prop="name" label="学生名" />
                   <el-table-column prop="departmentName" label="所属部门" />
                   <el-table-column prop="durationMinutes" label="学习时长(分钟)" width="130" />
                 </el-table>
+                <div class="rank-mobile mobile-cards-only">
+                  <div v-for="(row, idx) in dashData.personalRanking" :key="row.name" class="rank-mobile-row">
+                    <span class="rank-mobile-index" :class="{ top: Number(idx) < 3 }">{{ Number(idx) + 1 }}</span>
+                    <div class="rank-mobile-main">
+                      <strong>{{ row.name }}</strong>
+                      <span>{{ row.departmentName }}</span>
+                    </div>
+                    <span class="rank-mobile-duration">{{ row.durationMinutes }}<small>分钟</small></span>
+                  </div>
+                </div>
               </el-col>
               <el-col :xs="24" :md="12">
                 <h4 style="margin: 0 0 8px">部门学习时长排行榜</h4>
@@ -349,25 +430,30 @@ async function exportOpsExcel() {
               </el-col>
             </el-row>
           </template>
+          <el-skeleton v-else :rows="6" animated />
         </el-tab-pane>
 
         <!-- 2. 管理中心面板：[公告] & [数据统计] -->
-        <el-tab-pane :label="ui.label('管理中心面板（[公告] / 在线统计）', '管理中心与公告')" name="panel">
+        <el-tab-pane name="panel">
+          <template #label>
+            <span class="tab-label-full">管理中心与公告 <SpecLabel spec="[公告]" /></span>
+            <span class="tab-label-short">管理</span>
+          </template>
           <template v-if="overview">
             <el-row :gutter="14" style="margin-bottom: 16px">
-              <el-col :xs="8">
+              <el-col :span="8">
                 <div class="kpi-card">
                   <div class="kpi-val">{{ overview.currentOnlineCount }}</div>
                   <div class="kpi-name">当前在线人数</div>
                 </div>
               </el-col>
-              <el-col :xs="8">
+              <el-col :span="8">
                 <div class="kpi-card">
                   <div class="kpi-val">{{ overview.todayLoginCount }}</div>
                   <div class="kpi-name">今日登录人数</div>
                 </div>
               </el-col>
-              <el-col :xs="8">
+              <el-col :span="8">
                 <div class="kpi-card">
                   <div class="kpi-val">{{ overview.yesterdayLoginCount }}</div>
                   <div class="kpi-name">昨日登录人数</div>
@@ -377,11 +463,17 @@ async function exportOpsExcel() {
 
             <el-row :gutter="16">
               <el-col :xs="24" :md="12">
-                <h4>{{ ui.label('[公告] 管理', '公告管理') }}</h4>
+                <h4>公告管理 <SpecLabel spec="[公告]" /></h4>
                 <div v-if="auth.isAdmin" class="subtle-box" style="margin-bottom: 12px">
                   <el-input v-model="noticeForm.title" placeholder="公告 / 升级信息标题" style="margin-bottom: 8px" />
                   <el-input v-model="noticeForm.content" type="textarea" :rows="2" placeholder="内容说明" style="margin-bottom: 8px" />
-                  <el-button type="primary" size="small" @click="createNotice">发布公告</el-button>
+                  <el-button
+                    class="notice-publish-btn"
+                    type="primary"
+                    size="small"
+                    :disabled="!noticeForm.title.trim() || !noticeForm.content.trim()"
+                    @click="createNotice"
+                  >发布公告</el-button>
                 </div>
                 <div v-for="n in overview.notices" :key="n.id" class="flex-between" style="padding: 8px 0; border-bottom: 1px dashed var(--border-color)">
                   <div>
@@ -394,27 +486,42 @@ async function exportOpsExcel() {
 
               <el-col :xs="24" :md="12">
                 <h4>近期在线与登录历史明细</h4>
-                <el-table :data="overview.history" size="small" stripe max-height="320">
+                <el-table :data="overview.history" size="small" stripe max-height="320" class="desktop-table-only">
                   <el-table-column prop="statDate" label="日期" width="110" />
                   <el-table-column prop="loginCount" label="登录人数" />
                   <el-table-column prop="activeLearnerCount" label="学习人数" />
                   <el-table-column prop="onlineDurationMinutes" label="时长(分钟)" />
                 </el-table>
+                <div class="history-mobile mobile-cards-only">
+                  <div v-for="row in overview.history" :key="row.statDate" class="history-mobile-row">
+                    <div class="history-mobile-date">{{ row.statDate }}</div>
+                    <div class="history-mobile-metrics">
+                      <span>登录 <strong>{{ row.loginCount }}</strong></span>
+                      <span>学习 <strong>{{ row.activeLearnerCount }}</strong></span>
+                      <span>时长 <strong>{{ row.onlineDurationMinutes }}</strong> 分钟</span>
+                    </div>
+                  </div>
+                </div>
               </el-col>
             </el-row>
           </template>
+          <el-skeleton v-else :rows="6" animated />
         </el-tab-pane>
 
         <!-- 3. 教务管理 -->
-        <el-tab-pane v-if="auth.isAdmin" label="教务管理（添加/Excel批量导入/头像/改密）" name="students">
+        <el-tab-pane v-if="auth.isAdmin" name="students">
+          <template #label>
+            <span class="tab-label-full">教务管理（添加/Excel批量导入/头像/改密）</span>
+            <span class="tab-label-short">教务</span>
+          </template>
           <div class="flex-between" style="margin-bottom: 12px">
             <div style="display: flex; gap: 8px">
-              <el-input v-model="stuKeyword" placeholder="搜索学生名 / 邮箱" clearable style="width: 220px" />
-              <el-button @click="loadStudents">查询</el-button>
+              <el-input v-model="stuKeyword" placeholder="搜索学生名 / 邮箱" clearable style="width: 220px" @keyup.enter="searchStudents" />
+              <el-button @click="searchStudents">查询</el-button>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap">
-              <el-button type="primary" @click="addStuVisible = true">{{ ui.label('[添加新学生]') }}</el-button>
-              <el-button type="success" @click="importVisible = true">{{ ui.label('[批量导入] (Excel)', 'Excel 批量导入') }}</el-button>
+              <el-button type="primary" @click="addStuVisible = true">添加新学生</el-button>
+              <el-button type="success" @click="importVisible = true">Excel 批量导入</el-button>
             </div>
           </div>
 
@@ -431,10 +538,10 @@ async function exportOpsExcel() {
             <el-table-column label="超管操作" width="260" fixed="right">
               <template #default="{ row }">
                 <label class="el-button el-button--small el-button--primary is-plain" style="cursor: pointer; margin-right: 8px">
-                  {{ ui.label('[修改学生头像]') }}
+                  修改学生头像
                   <input type="file" accept=".jpg,.jpeg,.gif,.png" style="display: none" @change="(e) => uploadStudentAvatar(row.id, e)" />
                 </label>
-                <el-button size="small" type="warning" plain @click="resetTarget = row; resetPwdVisible = true">{{ ui.label('[修改密码]') }}</el-button>
+                <el-button size="small" type="warning" plain @click="resetTarget = row; resetPwdVisible = true">修改密码</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -450,17 +557,37 @@ async function exportOpsExcel() {
               </div>
               <div style="display: flex; gap: 8px">
                 <label class="el-button el-button--small el-button--primary is-plain" style="cursor: pointer; flex: 1">
-                  {{ ui.label('[修改学生头像]') }}
+                  修改学生头像
                   <input type="file" accept=".jpg,.jpeg,.gif,.png" style="display: none" @change="(e) => uploadStudentAvatar(row.id, e)" />
                 </label>
-                <el-button size="small" type="warning" plain style="flex: 1" @click="resetTarget = row; resetPwdVisible = true">{{ ui.label('[修改密码]') }}</el-button>
+                <el-button size="small" type="warning" plain style="flex: 1" @click="resetTarget = row; resetPwdVisible = true">修改密码</el-button>
               </div>
             </div>
+          </div>
+
+          <div class="student-pagination">
+            <span style="font-size: 12px; color: var(--text-sub)">共 {{ stuTotal }} 名学生</span>
+            <el-pagination
+              v-model:current-page="stuPage"
+              v-model:page-size="stuPageSize"
+              :total="stuTotal"
+              :page-sizes="[10, 20, 50, 100]"
+              :pager-count="5"
+              small
+              background
+              layout="sizes, prev, pager, next"
+              @current-change="loadStudents"
+              @size-change="changeStuPageSize"
+            />
           </div>
         </el-tab-pane>
 
         <!-- 4. 数据统计（运维查询） -->
-        <el-tab-pane v-if="auth.isAdmin" :label="ui.label('数据统计（[数据统计查询] / 趋势 / 明细）', '运维数据统计')" name="ops">
+        <el-tab-pane v-if="auth.isAdmin" name="ops">
+          <template #label>
+            <span class="tab-label-full">运维数据统计 <SpecLabel spec="[数据统计查询]" /></span>
+            <span class="tab-label-short">运维</span>
+          </template>
           <div class="flex-between" style="margin-bottom: 12px">
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
               <el-radio-group v-model="opsRange" size="small" @change="loadOpsStats">
@@ -489,8 +616,8 @@ async function exportOpsExcel() {
 
           <div ref="opsChartRef" style="width: 100%; height: 280px; margin-bottom: 16px" />
 
-          <h4 style="margin: 0 0 8px">{{ ui.label('[数据统计——明细]', '数据统计明细') }}</h4>
-          <el-table v-if="opsData" :data="opsData.items" size="small" stripe max-height="300">
+          <h4 style="margin: 0 0 8px">数据统计明细 <SpecLabel spec="[数据统计——明细]" /></h4>
+          <el-table v-if="opsData" :data="opsData.items" size="small" stripe max-height="300" class="desktop-table-only">
             <el-table-column prop="statDate" label="统计日期" width="120" />
             <el-table-column prop="loginCount" label="登录人数" />
             <el-table-column prop="activeLearnerCount" label="学习人数" />
@@ -498,12 +625,24 @@ async function exportOpsExcel() {
             <el-table-column prop="examCount" label="考试数" />
             <el-table-column prop="activityCount" label="活动数" />
           </el-table>
+          <div v-if="opsData" class="history-mobile mobile-cards-only">
+            <div v-for="row in opsData.items" :key="row.statDate" class="history-mobile-row">
+              <div class="history-mobile-date">{{ row.statDate }}</div>
+              <div class="history-mobile-metrics">
+                <span>登录 <strong>{{ row.loginCount }}</strong></span>
+                <span>学习 <strong>{{ row.activeLearnerCount }}</strong></span>
+                <span>时长 <strong>{{ row.onlineDurationMinutes }}</strong> 分钟</span>
+                <span>考试 <strong>{{ row.examCount }}</strong></span>
+                <span>活动 <strong>{{ row.activityCount }}</strong></span>
+              </div>
+            </div>
+          </div>
         </el-tab-pane>
       </el-tabs>
     </div>
 
     <!-- [添加新学生] -->
-    <el-dialog v-model="addStuVisible" :title="ui.label('[添加新学生]')" width="min(94vw, 460px)">
+    <el-dialog v-model="addStuVisible" title="添加新学生" width="min(94vw, 460px)">
       <el-form label-position="top">
         <el-form-item label="邮箱地址"><el-input v-model="addStuForm.email" placeholder="例如 stu@school.edu.cn" /></el-form-item>
         <el-form-item label="学生名"><el-input v-model="addStuForm.displayName" /></el-form-item>
@@ -529,7 +668,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [批量导入] -->
-    <el-dialog v-model="importVisible" :title="ui.label('[批量导入] Excel 学生信息', 'Excel 批量导入学生信息')" width="min(94vw, 520px)">
+    <el-dialog v-model="importVisible" title="Excel 批量导入学生信息" width="min(94vw, 520px)">
       <div style="margin-bottom: 12px">
         <el-button size="small" type="primary" plain @click="downloadTemplate">下载标准 Excel 实例模板与说明</el-button>
       </div>
@@ -554,7 +693,7 @@ async function exportOpsExcel() {
     </el-dialog>
 
     <!-- [修改密码] -->
-    <el-dialog v-model="resetPwdVisible" :title="`${ui.label('[修改密码]')} - ${resetTarget?.displayName || ''}`" width="min(94vw, 400px)">
+    <el-dialog v-model="resetPwdVisible" :title="`修改密码 - ${resetTarget?.displayName || ''}`" width="min(94vw, 400px)">
       <el-input v-model="newPassword" type="password" show-password placeholder="请输入重置后的新密码" />
       <template #footer>
         <el-button @click="resetPwdVisible = false">取消</el-button>
@@ -565,7 +704,18 @@ async function exportOpsExcel() {
 </template>
 
 <style scoped>
+.role-hint {
+  max-width: 100%;
+  padding: 6px 10px;
+}
+.role-hint :deep(.el-alert__title) {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+}
 .kpi-card {
+  position: relative;
+  overflow: hidden;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   border-radius: 10px;
@@ -577,10 +727,27 @@ async function exportOpsExcel() {
   flex-direction: column;
   justify-content: center;
 }
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--kpi-color, var(--brand));
+  opacity: 0.9;
+}
+.kpi-blue { --kpi-color: #2563eb; }
+.kpi-green { --kpi-color: #059669; }
+.kpi-purple { --kpi-color: #7c3aed; }
+.kpi-orange { --kpi-color: #d97706; }
+.kpi-red { --kpi-color: #dc2626; }
+.kpi-cyan { --kpi-color: #0891b2; }
 .kpi-val {
   font-size: 24px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--kpi-color, var(--brand));
 }
 .kpi-name {
   font-size: 13px;
@@ -602,5 +769,117 @@ async function exportOpsExcel() {
   border: 1px solid var(--border-color);
   padding: 1px 6px;
   border-radius: 10px;
+}
+.rank-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.rank-mobile-index {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+}
+.rank-mobile-index.top {
+  color: var(--brand);
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.12);
+  font-weight: 700;
+}
+.rank-mobile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rank-mobile-main strong {
+  font-size: 13px;
+}
+.rank-mobile-main span {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.rank-mobile-duration {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.rank-mobile-duration small {
+  margin-left: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.history-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.history-mobile-date {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.history-mobile-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.history-mobile-metrics strong {
+  color: var(--text-main);
+}
+.student-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  max-width: 100%;
+}
+.student-pagination :deep(.el-pagination) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.tab-label-short {
+  display: none;
+}
+@media (max-width: 768px) {
+  .student-pagination {
+    justify-content: center;
+  }
+  .student-pagination :deep(.el-pagination__sizes) {
+    display: none;
+  }
+  .tab-label-full {
+    display: none;
+  }
+  .tab-label-short {
+    display: inline;
+  }
+  .notice-publish-btn {
+    width: 100%;
+  }
 }
 </style>
